@@ -256,6 +256,7 @@ private struct ReaderWindowObstructionsReporter: ViewModifier {
                             windowHeight: proxy.size.height
                         )
                         if #available(iOS 27.1, *) {
+                            #if compiler(>=6.3)
                             obstructions.occlusions = proxy
                                 .reservedRegions(kind: .occlusion, layoutDirectionBehavior: .fixed)
                                 .map(\.frame)
@@ -263,6 +264,7 @@ private struct ReaderWindowObstructionsReporter: ViewModifier {
                             obstructions.folds = proxy
                                 .reservedRegions(kind: .division, options: .includeInactive, layoutDirectionBehavior: .fixed)
                                 .map(\.frame)
+                            #endif
                         }
                         return obstructions
                     } action: { obstructions in

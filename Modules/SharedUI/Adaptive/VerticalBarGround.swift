@@ -26,6 +26,7 @@ private struct VerticalBarGround: ViewModifier {
     }
 }
 
+#if compiler(>=6.3)
 @available(iOS 27.1, *)
 private struct VerticalBarEdgeGround: ViewModifier {
     let isEnabled: Bool
@@ -43,3 +44,13 @@ private struct VerticalBarEdgeGround: ViewModifier {
         }
     }
 }
+#else
+@available(iOS 27.1, *)
+private struct VerticalBarEdgeGround: ViewModifier {
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        content
+    }
+}
+#endif
