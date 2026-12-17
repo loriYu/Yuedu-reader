@@ -225,7 +225,7 @@ final class ReaderViewportFragmentHost: UIView {
         /// paint window only an existing surface is prepared; a new one waits for
         /// spare budget below, and neither is shown or protected from the budget.
         func place(_ key: Key, global: CGRect, renderingRect: CGRect, in ownerView: UIView,
-                   prepare: @escaping (Entry) -> Void) {
+                   prepare: @MainActor @escaping (Entry) -> Void) {
             let inPaintWindow = global.intersects(paintWindow)
             guard let entry = entries[key] ?? (inPaintWindow ? makeEntry(key, in: ownerView) : nil) else {
                 prepaintCandidates.append((global, backingPixels(renderingRect) * 4,
