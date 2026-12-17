@@ -26,25 +26,6 @@ private struct VerticalBarGround: ViewModifier {
     }
 }
 
-#if compiler(>=6.3)
-@available(iOS 27.1, *)
-private struct VerticalBarEdgeGround: ViewModifier {
-    let isEnabled: Bool
-    @Environment(\.toolbarVerticalEdge) private var barEdge
-
-    func body(content: Content) -> some View {
-        content.ignoresSafeArea(.container, edges: isEnabled ? edges : [])
-    }
-
-    private var edges: Edge.Set {
-        switch barEdge {
-        case .leading: .leading
-        case .trailing: .trailing
-        case nil: []
-        }
-    }
-}
-#else
 @available(iOS 27.1, *)
 private struct VerticalBarEdgeGround: ViewModifier {
     let isEnabled: Bool
@@ -53,4 +34,3 @@ private struct VerticalBarEdgeGround: ViewModifier {
         content
     }
 }
-#endif

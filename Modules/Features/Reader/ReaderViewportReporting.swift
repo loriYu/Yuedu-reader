@@ -251,21 +251,10 @@ private struct ReaderWindowObstructionsReporter: ViewModifier {
                 // window's, so its space is the window's too.
                 Color.clear
                     .onGeometryChange(for: ReaderWindowObstructions.self) { proxy in
-                        var obstructions = ReaderWindowObstructions(
+                        let obstructions = ReaderWindowObstructions(
                             windowWidth: proxy.size.width,
                             windowHeight: proxy.size.height
                         )
-                        if #available(iOS 27.1, *) {
-                            #if compiler(>=6.3)
-                            obstructions.occlusions = proxy
-                                .reservedRegions(kind: .occlusion, layoutDirectionBehavior: .fixed)
-                                .map(\.frame)
-                            // Inactive too: the fold is there whether or not the device is bent at it.
-                            obstructions.folds = proxy
-                                .reservedRegions(kind: .division, options: .includeInactive, layoutDirectionBehavior: .fixed)
-                                .map(\.frame)
-                            #endif
-                        }
                         return obstructions
                     } action: { obstructions in
                         report(obstructions)
