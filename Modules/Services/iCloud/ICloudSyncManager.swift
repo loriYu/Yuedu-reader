@@ -1888,7 +1888,7 @@ final class ICloudSyncManager: ObservableObject {
 
     nonisolated private func fetchAccountStatus() async -> CKAccountStatus {
         guard let container else { return .couldNotDetermine }
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (continuation: CheckedContinuation<CKAccountStatus, Never>) in
             container.accountStatus { status, _ in
                 continuation.resume(returning: status)
             }
@@ -2267,7 +2267,7 @@ final class ICloudSyncManager: ObservableObject {
 
     nonisolated private func fetchRecord(_ recordID: CKRecord.ID) async throws -> CKRecord {
         guard let database else { throw CKError(.internalError) }
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedThrowingContinuation<CKRecord>) in
             database.fetch(withRecordID: recordID) { record, error in
                 if let error {
                     continuation.resume(throwing: error)
@@ -2304,7 +2304,7 @@ final class ICloudSyncManager: ObservableObject {
     /// A record with its change tag and none of its fields; nil when there is no such record.
     nonisolated private func fetchRecordWithoutFields(_ recordID: CKRecord.ID) async throws -> CKRecord? {
         guard let database else { throw CKError(.internalError) }
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedThrowingContinuation<CKRecord?>) in
             let operation = CKFetchRecordsOperation(recordIDs: [recordID])
             operation.desiredKeys = []
             // Both blocks run on the operation's own serial queue: the record's result

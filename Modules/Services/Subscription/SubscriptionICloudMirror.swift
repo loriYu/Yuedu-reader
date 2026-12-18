@@ -163,7 +163,7 @@ final class SubscriptionICloudMirror: Sendable {
     /// switch only the App Store account or the whole Apple ID.
     func accountStatusDescription() async -> String {
         guard let container else { return "unavailable" }
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
             container.accountStatus { status, _ in
                 let text: String
                 switch status {
@@ -191,7 +191,7 @@ final class SubscriptionICloudMirror: Sendable {
 
     private func isAvailable() async -> Bool {
         guard let container else { return false }
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             container.accountStatus { status, _ in
                 continuation.resume(returning: status == .available)
             }
@@ -200,7 +200,7 @@ final class SubscriptionICloudMirror: Sendable {
 
     private func fetchRecord(_ recordID: CKRecord.ID) async throws -> CKRecord {
         guard let database else { throw CKError(.internalError) }
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedThrowingContinuation<CKRecord>) in
             database.fetch(withRecordID: recordID) { record, error in
                 if let error {
                     continuation.resume(throwing: error)
