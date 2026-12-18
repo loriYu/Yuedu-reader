@@ -53,17 +53,21 @@ final class SubscriptionICloudMirror: Sendable {
         "pro_entitlement" + SubscriptionRuntimeEnvironment.storageSuffix
     }
 
-    private let container: CKContainer
-    private let database: CKDatabase
+    private let container: CKContainer?
+    private let database: CKDatabase?
     /// Last value written, so repeated refreshes that re-read the same StoreKit
     /// state don't spend a CloudKit write every time.
     private let lastWritten = OSAllocatedUnfairLock<CachedSubscriptionEntitlement?>(initialState: nil)
 
-    private init(
-        container: CKContainer = CKContainer(identifier: ICloudSyncManager.containerIdentifier)
-    ) {
-        self.container = container
-        database = container.privateCloudDatabase
+    private init() {
+        if ICloudSyncManager.cloudKitAvailable {
+            let container = CKContainer(identifier: ICloudSyncManager.containerIdentifier)
+            self.container = container
+            database = container.privateCloudDatabase
+        } else {
+            container = nil
+            database = nil
+        }
     }
 
     private var recordID: CKRecord.ID {
@@ -158,6 +162,7 @@ final class SubscriptionICloudMirror: Sendable {
     /// reachable and still had nothing", which is the evidence for whether users
     /// switch only the App Store account or the whole Apple ID.
     func accountStatusDescription() async -> String {
+        guard let container else { return "unavailable" }
         await withCheckedContinuation { continuation in
             container.accountStatus { status, _ in
                 let text: String
@@ -185,6 +190,7 @@ final class SubscriptionICloudMirror: Sendable {
     }
 
     private func isAvailable() async -> Bool {
+        guard let container else { return false }
         await withCheckedContinuation { continuation in
             container.accountStatus { status, _ in
                 continuation.resume(returning: status == .available)
@@ -193,6 +199,7 @@ final class SubscriptionICloudMirror: Sendable {
     }
 
     private func fetchRecord(_ recordID: CKRecord.ID) async throws -> CKRecord {
+        guard let database else { throw CKError(.internalError) }
         try await withCheckedThrowingContinuation { continuation in
             database.fetch(withRecordID: recordID) { record, error in
                 if let error {
@@ -209,6 +216,7 @@ final class SubscriptionICloudMirror: Sendable {
     }
 
     private func saveRecord(_ record: CKRecord) async throws {
+        guard let database else { throw CKError(.internalError) }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             database.save(record) { _, error in
                 if let error {
