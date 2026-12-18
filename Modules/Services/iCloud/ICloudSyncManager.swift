@@ -3,7 +3,6 @@ import Combine
 import CryptoKit
 import Foundation
 import os
-import Security
 import UIKit
 
 /// Diagnostic log for backup/restore. Watch on device via Console.app
@@ -307,23 +306,12 @@ final class ICloudSyncManager: ObservableObject {
     private let container: CKContainer?
     private let database: CKDatabase?
 
-    /// Whether the current signed-in build is entitled to this CloudKit container.
-    /// A side-loaded / re-signed build carries no valid iCloud entitlement for the
-    /// original developer's container; constructing `CKContainer(identifier:)` there
-    /// raises an internal assertion (SIGTRAP) on launch. When unavailable the manager
-    /// stays inert: no container is built and every sync entry point no-ops.
-    nonisolated static let cloudKitAvailable: Bool = {
-        var task: SecTask?
-        guard SecTaskCreateFromSelf(kCFAllocatorDefault, &task) == errSecSuccess, let task else {
-            return false
-        }
-        defer { CFRelease(task) }
-        let key = "com.apple.developer.icloud-container-identifiers" as CFString
-        var error: Unmanaged<CFError>?
-        let value = SecTaskCopyValueForEntitlement(task, key, &error)
-        guard let identifiers = value as? [String] else { return false }
-        return identifiers.contains(containerIdentifier)
-    }()
+    /// This side-loaded build carries no valid iCloud entitlement for the original
+    /// developer's container; constructing `CKContainer(identifier:)` there raises an
+    /// internal assertion (SIGTRAP) on launch. The manager stays inert: no container is
+    /// built and every sync entry point no-ops. Flip to `true` only on a properly signed
+    /// build that actually holds this container in its iCloud entitlements.
+    nonisolated static let cloudKitAvailable = false
 
     nonisolated private static var deviceId: String {
         if let id = UserDefaults.standard.string(forKey: deviceIdKey) { return id }
