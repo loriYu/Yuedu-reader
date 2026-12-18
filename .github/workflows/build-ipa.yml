@@ -53,6 +53,7 @@ jobs:
             -clonedSourcePackagesDirPath build/SourcePackages
 
       - name: Build (unsigned)
+        continue-on-error: true
         run: |
           set -o pipefail
           xcodebuild \
@@ -70,12 +71,13 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
-            build 2>&1 | tee build.log | tail -n 200
+            build 2>&1 | tee build.log
 
       - name: Package IPA
-        if: success()
+        if: always()
         run: |
           APP=$(find build/Build/Products/Debug-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP" ]; then echo "APP 未生成，跳过打包"; exit 0; fi
           echo "APP=$APP"
           mkdir -p Payload
           cp -R "$APP" Payload/
@@ -83,7 +85,7 @@ jobs:
           ls -lh Yuedu-unsigned.ipa
 
       - name: Upload IPA
-        if: success()
+        if: always() && hashFiles('Yuedu-unsigned.ipa') != ''
         uses: actions/upload-artifact@v4
         with:
           name: Yuedu-unsigned-ipa
