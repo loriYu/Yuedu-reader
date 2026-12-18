@@ -200,7 +200,7 @@ final class SubscriptionICloudMirror: Sendable {
 
     private func fetchRecord(_ recordID: CKRecord.ID) async throws -> CKRecord {
         guard let database else { throw CKError(.internalError) }
-        try await withCheckedThrowingContinuation { (continuation: CheckedThrowingContinuation<CKRecord>) in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CKRecord, Error>) in
             database.fetch(withRecordID: recordID) { record, error in
                 if let error {
                     continuation.resume(throwing: error)
