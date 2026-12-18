@@ -10,8 +10,7 @@ enum AppOfficialModule: Hashable, Identifiable {
     case library(SourceInstanceKey)
 
     static func available(librariesAvailable: Bool) -> [AppOfficialModule] {
-        [.aiRecommendations]
-            + LibraryKeys.available(connections: [], librariesAvailable: librariesAvailable).map { .library($0) }
+        LibraryKeys.available(connections: [], librariesAvailable: librariesAvailable).map { .library($0) }
     }
 
     var id: String {

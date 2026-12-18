@@ -525,7 +525,7 @@ final class CustomHTTPProvider: TTSAudioProvider {
             || template.contains("speakInstruct")
     }
 
-    private var emotionValue: String { delivery?.emotion.rawValue ?? TTSEmotion.neutral.rawValue }
+    private var emotionValue: String { TTSEmotion.neutral.rawValue }
     private var instructValue: String { CloudTTSInstructions.text(for: delivery) }
 
     var displayName: String { overrideSource?.name ?? "網路語音" }

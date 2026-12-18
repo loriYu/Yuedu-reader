@@ -414,16 +414,14 @@ extension ReaderView {
 
     /// AI 助手 and AI 翻譯, which 更多 in the bottom bar lists under 書籤.
     var readerMoreActions: [ReaderSecondaryAction] {
-        // Shown whatever the AI settings are: hiding it when unconfigured would leave a
-        // reader with no way to discover the feature exists. The panel itself explains what
-        // to fill in. Without Pro both are marked and open the paywall.
-        let aiLocked = !readerPremiumVisibility.allowsAI
+        // AI 入口已移除：未解锁时不列出 AI 助手 / 翻译。
+        guard readerPremiumVisibility.allowsAI else { return [] }
         var actions = [
             ReaderSecondaryAction(
                 id: .aiAssistant,
                 icon: "sparkles",
                 label: localized("AI 助手"),
-                isLocked: aiLocked,
+                isLocked: false,
                 action: { openAIAssistant() }
             )
         ]
@@ -435,7 +433,7 @@ extension ReaderView {
                     id: .translation,
                     icon: "translate",
                     label: localized("AI 翻譯"),
-                    isLocked: aiLocked,
+                    isLocked: false,
                     action: { openTranslationSheet() }
                 )
             )

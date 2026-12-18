@@ -301,7 +301,7 @@ final class SystemTTSEngine: NSObject, TTSPlayable {
             return
         }
         utterance.voice = voice
-        Self.apply(TTSProsody.approximating(segments[index].delivery), to: utterance)
+        Self.apply(TTSProsody.zero, to: utterance)
         activeUtterance = utterance
         isPlaying = true
 
@@ -345,7 +345,7 @@ final class SystemTTSEngine: NSObject, TTSPlayable {
             return
         }
         utterance.voice = voice
-        Self.apply(TTSProsody.approximating(segments[currentIndex].delivery), to: utterance)
+        Self.apply(TTSProsody.zero, to: utterance)
         activeUtterance = utterance
         utteranceBaseOffset = offset
         isPlaying = true

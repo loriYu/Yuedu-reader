@@ -191,20 +191,14 @@ enum AzureTTSSSML {
         supportedStyles: Set<String>?
     ) -> String {
         let escaped = EdgeTTSProtocol.escapedTextChunks(text).joined()
-        let style = style(for: delivery, supported: supportedStyles)
-        // A real style carries the emotion; prosody is the fallback for voices without one.
-        let prosody = style == nil ? TTSProsody.approximating(delivery) : .zero
+        // 侧载自用包：平铺直叙、无感情——不选情绪 style，也不加音高/语速/音量起伏。
+        let prosody = TTSProsody.zero
         let rateValue = EdgeTTSProtocol.rateString(rate, adjustedBy: prosody.ratePercent)
         let pitch = EdgeTTSProtocol.percentString(prosody.pitchPercent)
         let volume = EdgeTTSProtocol.percentString(prosody.volumePercent)
         var body = "<prosody rate='\(rateValue)' pitch='\(pitch)' volume='\(volume)'>\(escaped)</prosody>"
-        if style != nil || voice.role != nil {
-            var attributes = ""
-            if let role = voice.role { attributes += " role='\(role)'" }
-            if let style {
-                attributes += " style='\(style)' styledegree='\(styleDegree(for: delivery?.intensity ?? 2))'"
-            }
-            body = "<mstts:express-as\(attributes)>\(body)</mstts:express-as>"
+        if let role = voice.role {
+            body = "<mstts:express-as role='\(role)'>\(body)</mstts:express-as>"
         }
         return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xmlns:mstts='https://www.w3.org/2001/mstts' xml:lang='\(voice.locale)'>"
             + "<voice name='\(voice.shortName)'>\(body)</voice></speak>"

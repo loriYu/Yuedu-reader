@@ -90,15 +90,11 @@ struct OpenAICompatibleTTSConfiguration: Sendable, Equatable {
 
 /// The words an instruction-following voice is given for one line.
 enum CloudTTSInstructions {
-    static let narration = "以平穩自然、適合長時間聆聽的語氣朗讀小說旁白。"
+    // 侧载自用包：平铺直叙、无感情，不向引擎传递任何语气／角色／表演限定词，指示词留空。
+    static let narration = ""
 
     static func text(for delivery: TTSDelivery?) -> String {
-        guard let delivery else { return narration }
-        var parts = ["朗讀小說中的角色台詞，像配音演員一樣演出。"]
-        if let persona = delivery.persona, !persona.isEmpty { parts.append("角色：\(persona)。") }
-        parts.append("語氣：\(delivery.emotionDescription)。")
-        if let instruct = delivery.instruct, !instruct.isEmpty { parts.append("表演指示：\(instruct)。") }
-        return parts.joined()
+        ""
     }
 }
 

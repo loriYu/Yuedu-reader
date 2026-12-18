@@ -190,13 +190,6 @@ struct TTSPanelView: View {
                         LabeledContent(localized("語音源"), value: voiceSourceName)
                     }
                     .accessibilityIdentifier("tts_panel_voice_source")
-                    NavigationLink(value: TTSPanelRoute.roleCast) {
-                        LabeledContent(
-                            localized("多角色朗讀"),
-                            value: localized(gs.ttsMultiRoleEnabled ? "開啟" : "關閉")
-                        )
-                    }
-                    .accessibilityIdentifier("tts_panel_role_cast")
                     NavigationLink(value: TTSPanelRoute.highlight) {
                         LabeledContent(
                             localized("高亮與螢幕"),

@@ -35,7 +35,7 @@ final class EdgeTTSAudioProvider: TTSAudioProvider, Sendable {
                     escapedText: escapedText,
                     voice: voice,
                     rate: rate,
-                    prosody: TTSProsody.approximating(delivery)
+                    prosody: TTSProsody.zero
                 )
             )
             try Task.checkCancellation()

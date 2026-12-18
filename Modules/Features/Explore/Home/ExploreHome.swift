@@ -594,9 +594,9 @@ struct HomeRowHost: View, Equatable {
 
     @ViewBuilder
     private var row: some View {
-        // In a layout of lists, AI 推薦 is a card of its list, opening its page.
-        if group.section.binding == .aiRecommendations, !group.section.drawsLists {
-            AIRecommendationRow(section: group.section, title: group.title, actions: actions, open: open)
+        // AI 推薦入口已移除：不渲染该分组。
+        if group.section.binding == .aiRecommendations {
+            EmptyView()
         } else {
             rowView
         }

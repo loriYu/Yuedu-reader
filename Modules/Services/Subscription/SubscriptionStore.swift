@@ -165,7 +165,8 @@ final class SubscriptionStore: ObservableObject {
     /// switch. See `SubscriptionICloudMirror`.
     @Published private(set) var iCloudIsProActive: Bool = false
     /// `true` while any Pro entitlement is active. Everything gates on this.
-    @Published private(set) var isProActive: Bool = false
+    /// 侧载自用包：直接解锁全部 Pro 外观功能，不做 StoreKit/账号/iCloud 校验。
+    @Published private(set) var isProActive: Bool = true
     /// `true` once launch has read every source of Pro (StoreKit, the account, the
     /// iCloud mirror): from then on a false `isProActive` means no Pro, not "not read
     /// yet". `ContentView` shows the Pro look optimistically only before this — it
@@ -258,8 +259,9 @@ final class SubscriptionStore: ObservableObject {
     // MARK: - Feature gating
 
     /// The single entitlement gate. Coarse in v1: all features map to Pro.
+    /// 侧载自用包：外观类 Pro 功能全部放行。
     func hasAccess(_ feature: PremiumFeature) -> Bool {
-        isProActive
+        true
     }
 
     /// What the paywall shows right now: the offer, or its member page and whether
@@ -771,39 +773,10 @@ final class SubscriptionStore: ObservableObject {
     }
 
     private func recomputeEntitlement() {
-        let hasPurchase = ProProduct.allCases.contains { purchasedProductIDs.contains($0.rawValue) }
-        if storeKitIsProActive != hasPurchase { storeKitIsProActive = hasPurchase }
-        #if DEBUG
-        let nextIsProActive = SubscriptionAccessPolicy.isProActive(
-            storeKit: hasPurchase || debugForceProActive,
-            account: accountIsProActive,
-            iCloud: iCloudIsProActive
-        )
-        #else
-        let gate = TestFlightAccessController.shared
-        let nextIsProActive = gate.isTestFlight ? gate.state == .allowed : SubscriptionAccessPolicy.isProActive(
-            storeKit: hasPurchase,
-            account: accountIsProActive,
-            iCloud: iCloudIsProActive
-        )
-        #endif
-        if isProActive != nextIsProActive { isProActive = nextIsProActive }
-        if isProActive {
-            hadProEver = true
-        }
-        Self.subscriptionLog.notice(
-            "Entitlement recompute: storeKit \(hasPurchase, privacy: .public) account \(self.accountIsProActive, privacy: .public) iCloud \(self.iCloudIsProActive, privacy: .public) → pro \(self.isProActive, privacy: .public)"
-        )
-        // Report when Pro is (now) off on a device that ever had it — covers
-        // both in-process drops and cold-start drops (relaunch with the
-        // entitlement already false, where `previous` is always false).
-        if !isProActive && hadProEver {
-            reportEntitlementDrop(
-                storeKit: hasPurchase,
-                account: accountIsProActive,
-                iCloud: iCloudIsProActive
-            )
-        }
+        // 侧载自用包：解锁全部 Pro 外观功能，不再依据 StoreKit/账号/iCloud 判定，
+        // 也不再上报掉 Pro 诊断。
+        if !isProActive { isProActive = true }
+        hadProEver = true
     }
 
     /// Fire-and-forget telemetry: when the Pro entitlement drops, write the
