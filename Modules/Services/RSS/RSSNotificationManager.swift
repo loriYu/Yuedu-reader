@@ -212,18 +212,10 @@ final class RSSAppNotificationDelegate: NSObject, UIApplicationDelegate, UNUserN
         ReaderOrientationController.shared.supportedMask(for: window?.traitCollection.userInterfaceIdiom ?? .phone)
     }
 
-    // MARK: - Remote notifications (回饋中心)
+    // MARK: - Remote notifications
 
-    // These two arrive only because Info.plist turns `FirebaseAppDelegateProxyEnabled` off.
-    // With it on, FirebaseAuth (started at launch by `FirebaseAuthManager`) has
-    // GoogleUtilities isa-swizzle SwiftUI's AppDelegate, which hands the token on only to an
-    // implementation on that class — and SwiftUI forwards it to this adaptor dynamically,
-    // so neither callback ever came here and no device registered for push (10-19 to 10-25;
-    // `FeedbackPushRegistrationTests` holds it). Nothing here needs the proxy: sign-in is
-    // Apple, Google and email. Phone-number or web OAuth sign-in would need these forwarded
-    // to Auth by hand (`setAPNSToken`, `canHandleNotification`, `canHandle(_:)`).
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        FeedbackPushRegistration.shared.didRegister(deviceToken: deviceToken)
+        // 反馈模块已移除：不再注册反馈推送。
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
@@ -237,10 +229,6 @@ final class RSSAppNotificationDelegate: NSObject, UIApplicationDelegate, UNUserN
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        if notification.request.content.userInfo[FeedbackNotificationPresenter.threadKey] is String {
-            // An open 我的回饋 or conversation shows the news now, not at its next poll.
-            Task { @MainActor in FeedbackService.shared.refreshOpenStreams() }
-        }
         completionHandler([.list, .banner, .badge, .sound])
     }
 
@@ -248,10 +236,6 @@ final class RSSAppNotificationDelegate: NSObject, UIApplicationDelegate, UNUserN
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        if let threadID = response.notification.request.content.userInfo[FeedbackNotificationPresenter.threadKey] as? String {
-            await MainActor.run { FeedbackNotificationPresenter.open(threadID: threadID) }
-            return
-        }
         let action = RSSNotificationManager.articleAction(from: response)
         await MainActor.run {
             RSSNotificationManager.shared.handleNotificationAction(

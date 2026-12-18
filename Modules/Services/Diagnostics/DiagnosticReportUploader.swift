@@ -30,7 +30,7 @@ enum DiagnosticReportUploader {
         var errorDescription: String? {
             switch self {
             case .compressionFailed: localized("紀錄無法壓縮。")
-            case .relay(let error): FeedbackService.userMessage(for: error)
+            case .relay(let error): error.errorDescription ?? localized("網路服務連線失敗，請稍後再試。")
             }
         }
     }
