@@ -673,19 +673,6 @@ struct ReaderSettingsView: View {
                 )
             }
 
-            if supportsLineHeight {
-                NavigationLink {
-                    ChapterTitleStyleSettingsView(
-                        onOpenImporter: { requestStyleImporter(.chapterTitleStyle) }
-                    )
-                } label: {
-                    SettingsRowLabel(
-                        localized(ReadingSettingsScopeItem.chapterTitle.titleKey),
-                        systemImage: ReadingSettingsScopeItem.chapterTitle.systemImage
-                    )
-                }
-            }
-
             Button(role: .destructive) {
                 showingOverlayResetConfirmation = true
             } label: {
