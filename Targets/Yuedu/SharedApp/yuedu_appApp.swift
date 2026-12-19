@@ -360,6 +360,7 @@ struct yuedu_appApp: App {
         // `onAppear` binds is bound by then.
         .onChange(of: scenePhase) { _, newPhase in
             MainThreadMonitor.shared.notePhase(String(describing: newPhase))
+            ThermalDiagnostics.shared.notePhase(newPhase)
             // Named so a stall on the way into the background says whether this
             // handler was it: the field's background stalls all read "no
             // instrumented span" (MainThreadStall, 3.0.0 (129)).
