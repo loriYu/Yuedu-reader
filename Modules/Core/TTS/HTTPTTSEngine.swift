@@ -834,9 +834,9 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     /// End the session with a visible error when the audio graph itself cannot continue.
     private func failPlayback(_ error: Error, token: UUID) {
         guard token == playbackToken else { return }
-        ttsDiag("[TTS][HTTPEngine] playback failed", level: .warning, context: [
+        ttsDiag("[TTS][HTTPEngine] playback failed", context: [
             "error": error.localizedDescription
-        ])
+        ], level: .warning)
         resetPlaybackState()
         onError?(error)
         onStop?()
