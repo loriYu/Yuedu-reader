@@ -203,7 +203,7 @@ struct NodeAttributedStringRenderer: Sendable {
             return .anchorTarget(id: id, child: withoutBookSpacing(child))
         case let .unsupportedInteractive(type, title, nodes, style):
             return .unsupportedInteractive(type: type, title: title, children: children(nodes), style: style)
-        case .horizontalRule, .text, .lineBreak, .image, .mathML, .table, .media, .webEmbed,
+        case .horizontalRule, .text, .lineBreak, .image, .table, .media, .webEmbed,
              .commentBadge, .pageBreak, .rawHTML:
             return node
         }
@@ -535,11 +535,6 @@ struct NodeAttributedStringRenderer: Sendable {
 
         case .image(let src, let alt, let style, let svgContent):
             return await renderInlineImage(src: src, alt: alt, style: style, svgContent: svgContent, ctx: ctx)
-
-        case .mathML(let latex, let alt, let style, let displayMode):
-            return await ReaderDocumentTrace.measuring("mathml") {
-                await renderMathML(latex: latex, alt: alt, style: style, displayMode: displayMode, ctx: ctx)
-            }
 
         case .table(let table, let style):
             return await ReaderDocumentTrace.measuring("table") {
@@ -1635,62 +1630,6 @@ struct NodeAttributedStringRenderer: Sendable {
             imageAlt: alt,
             displayMode: .inline
         )
-    }
-
-    private func renderMathML(
-        latex: String,
-        alt: String,
-        style: RenderStyle,
-        displayMode: MathDisplayMode,
-        ctx: RenderContext
-    ) async -> NSAttributedString {
-        let mathCtx = applyInlineStyle(style, to: ctx)
-        let runMode: ImageRunInfo.DisplayMode = displayMode == .block ? .block : .inline
-        let maxWidth = max(1, config.renderWidth)
-        let rendered = await MathMLImageRenderer.render(
-            latex: latex,
-            fontSize: mathCtx.font.pointSize,
-            textColor: mathCtx.textColor,
-            displayMode: runMode,
-            maxWidth: maxWidth,
-            displayScale: config.displayScale
-        )
-        guard let rendered else {
-            var attrs = mathCtx.baseAttributes
-            attrs[.foregroundColor] = UIColor.secondaryLabel
-            return NSAttributedString(
-                string: MathMLLatexConverter.fallbackText(alt: alt, latex: latex),
-                attributes: attrs
-            )
-        }
-        let image = rendered.image
-
-        let metrics = await resolvedMathImageMetrics(
-            image: image,
-            style: style,
-            font: mathCtx.font,
-            displayMode: runMode,
-            mathDescent: rendered.descent
-        )
-        let placeholder = NSMutableAttributedString(
-            attributedString: await makeImagePlaceholder(
-                image: image,
-                style: style,
-                ctx: mathCtx,
-                imageSource: "mathml:",
-                imageAlt: alt,
-                displayMode: runMode,
-                precomputedMetrics: metrics
-            )
-        )
-        if placeholder.length > 0 {
-            placeholder.addAttribute(
-                HTMLAttributedStringBuilder.semanticTagAttribute,
-                value: "math",
-                range: NSRange(location: 0, length: placeholder.length)
-            )
-        }
-        return placeholder
     }
 
     /// Whether the markup sized an inline `<svg>` itself, which `ReviewCardRaster` then draws
@@ -2797,36 +2736,6 @@ struct NodeAttributedStringRenderer: Sendable {
             drawHeight: drawHeight,
             totalWidth: totalWidth,
             ascent: ascent,
-            descent: descent
-        )
-    }
-
-    private func resolvedMathImageMetrics(
-        image: UIImage,
-        style: RenderStyle,
-        font: UIFont,
-        displayMode: ImageRunInfo.DisplayMode,
-        mathDescent: CGFloat
-    ) async -> ImageMetrics {
-        let metrics = await resolvedImageMetrics(
-            image: image,
-            style: style,
-            font: font,
-            displayMode: displayMode
-        )
-        guard displayMode == .inline, !isVertical(style) else {
-            return metrics
-        }
-        // Place the math baseline on the surrounding text baseline, instead of guessing a descent
-        // from the font metrics. The renderer reports absolute baseline metrics for the bitmap; if
-        // resolvedImageMetrics rescaled the bitmap (width clamp), rescale the descent with it.
-        let rescale = image.size.height > 0 ? metrics.drawHeight / image.size.height : 1
-        let descent = max(0, min(metrics.drawHeight, mathDescent * rescale))
-        return ImageMetrics(
-            drawWidth: metrics.drawWidth,
-            drawHeight: metrics.drawHeight,
-            totalWidth: metrics.totalWidth,
-            ascent: max(1, metrics.drawHeight - descent),
             descent: descent
         )
     }

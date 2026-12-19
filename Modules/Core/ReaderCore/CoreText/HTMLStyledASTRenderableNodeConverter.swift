@@ -218,13 +218,11 @@ private extension HTMLAttributedStringBuilder.ElementNode {
             }
 
         case "math":
-            if let latex = MathMLLatexConverter.latex(from: self) {
-                let alt = attributes["alttext"] ?? attributes["alt"] ?? latex
-                let mode: MathDisplayMode = attributes["display"] == "block" || resolvedStyle.isBlock ? .block : .inline
-                node = .mathML(latex: latex, alt: alt, style: style, displayMode: mode)
-            } else {
-                node = .inline(tag: tag, children: mappedChildren, style: style)
-            }
+            // 公式渲染库已裁剪：公式节点降级为纯文本（优先 alt 说明，否则保留子节点文本）。
+            let alt = (attributes["alttext"] ?? attributes["alt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            node = alt.isEmpty
+                ? .inline(tag: tag, children: mappedChildren, style: style)
+                : .inline(tag: tag, children: [.text(TextNode(text: alt))], style: style)
 
         case "audio", "video":
             if let media = mediaAttachment {
