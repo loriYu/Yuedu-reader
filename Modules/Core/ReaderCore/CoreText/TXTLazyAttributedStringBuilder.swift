@@ -86,7 +86,10 @@ struct TXTLazyAttributedStringBuilder: AttributedStringBuilding {
         }
 
         let chapterTitle = chapterTitle(at: index)
-        let paragraphs = TXTChapterParser.paragraphsForChapterContent(chapterText)
+        let rawParagraphs = TXTChapterParser.paragraphsForChapterContent(chapterText)
+        let paragraphs = GlobalSettings.shared.readerStripDuplicateTitle
+            ? ReaderHTMLUtilities.strippingLeadingTitleParagraphs(rawParagraphs, title: chapterTitle)
+            : rawParagraphs
 
         let bodyFont = UserReaderFontResolver.bodyFont(size: settings.fontSize, isBold: settings.isBold)
         let syntheticBoldAttributes = UserReaderFontResolver.syntheticBoldAttributes(

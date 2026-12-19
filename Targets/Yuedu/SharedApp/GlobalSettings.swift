@@ -631,6 +631,7 @@ class GlobalSettings {
     private static let readerKeepsScreenAwakeSyncClockKey = "yd_reader_keeps_screen_awake_sync_clock"
     private static let ttsSystemVoiceIdentifiersKey = "yd_tts_system_voice_ids"
     private static let ttsMultiRoleEnabledKey = "yd_tts_multi_role_enabled"
+    private static let readerStripDuplicateTitleKey = "yd_reader_strip_duplicate_title"
     private static let ttsRoleVoicesKey = "yd_tts_role_voices"
     private static let ttsAIDialogueEnabledKey = "yd_tts_ai_dialogue_enabled"
     private static let ttsAutoCastEnabledKey = "yd_tts_auto_cast_enabled"
@@ -2156,6 +2157,11 @@ class GlobalSettings {
         didSet { UserDefaults.standard.set(ttsMultiRoleEnabled, forKey: Self.ttsMultiRoleEnabledKey) }
     }
 
+    /// 剥除正文开头与章节标题重复的标题行（目录标题与正文首行重复时只保留标题块）。默认开启。
+    var readerStripDuplicateTitle: Bool {
+        didSet { UserDefaults.standard.set(readerStripDuplicateTitle, forKey: Self.readerStripDuplicateTitleKey) }
+    }
+
     /// Which voice reads which character, keyed `"<bookID>\u{1F}<speaker>"` → voice id.
     ///
     /// Per book because a name means a different person in a different book, and flat
@@ -2791,6 +2797,7 @@ class GlobalSettings {
             (UserDefaults.standard.dictionary(forKey: Self.ttsSystemVoiceIdentifiersKey)
                 as? [String: String]) ?? [:]
         ttsMultiRoleEnabled = UserDefaults.standard.bool(forKey: Self.ttsMultiRoleEnabledKey)
+        readerStripDuplicateTitle = (UserDefaults.standard.object(forKey: Self.readerStripDuplicateTitleKey) as? Bool) ?? true
         ttsRoleVoices =
             (UserDefaults.standard.dictionary(forKey: Self.ttsRoleVoicesKey)
                 as? [String: String]) ?? [:]

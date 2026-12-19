@@ -503,6 +503,22 @@ enum ReaderHTMLUtilities {
         }
     }
 
+    /// 剥除开头与章节标题重复的标题段落（前 6 段内，去空白归一化后比对）。
+    /// 用于正文段落已在外部切分好、标题块由标题构建器另行追加的路径（本地 TXT）。
+    static func strippingLeadingTitleParagraphs(_ paragraphs: [String], title: String) -> [String] {
+        let titleKey = normalizedTitleKey(title)
+        guard !titleKey.isEmpty else { return paragraphs }
+
+        return paragraphs.enumerated().compactMap { index, paragraph in
+            guard index < 6,
+                  normalizedTitleKey(paragraph) == titleKey
+            else {
+                return paragraph
+            }
+            return nil
+        }
+    }
+
     static func isLikelyCollapsedChapterText(_ text: String) -> Bool {
         let normalized = text
             .replacingOccurrences(of: "\r\n", with: "\n")

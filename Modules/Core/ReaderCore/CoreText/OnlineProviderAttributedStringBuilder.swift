@@ -688,10 +688,10 @@ final class OnlineProviderAttributedStringBuilder: @preconcurrency AttributedStr
         // This runs unconditionally: gating it on `advancedCSSEnabled` left the
         // manual mode (the only mode that exposes the font pickers) rendering the
         // source's own <h1>, so every title setting silently did nothing online.
-        let deduplicated = OnlineChapterTitleDeduplicator.deduplicatingLeadingTitle(
-            from: nodes,
-            matching: payload.title
-        )
+        let dedupEnabled = GlobalSettings.shared.readerStripDuplicateTitle
+        let deduplicated = dedupEnabled
+            ? OnlineChapterTitleDeduplicator.deduplicatingLeadingTitle(from: nodes, matching: payload.title)
+            : OnlineChapterTitleDeduplicator.Result(bodyNodes: nodes, titleAccessories: [])
         let renderNodes = deduplicated.bodyNodes
         let titleAccessories = deduplicated.titleAccessories
         let styledTitle = NSMutableAttributedString()
@@ -883,10 +883,13 @@ final class OnlineProviderAttributedStringBuilder: @preconcurrency AttributedStr
 
         // Title and body convert together so the leading-title match still compares like with
         // like; the title block above converts inside `ChapterTitleAttributedBuilder`.
-        let paragraphs = ReaderHTMLUtilities.bodyParagraphs(
-            fromPlainText: text.converted(to: settings.textConversion),
-            excludingLeadingTitle: payload.title.converted(to: settings.textConversion)
-        )
+        let plainText = text.converted(to: settings.textConversion)
+        let paragraphs = GlobalSettings.shared.readerStripDuplicateTitle
+            ? ReaderHTMLUtilities.bodyParagraphs(
+                fromPlainText: plainText,
+                excludingLeadingTitle: payload.title.converted(to: settings.textConversion)
+            )
+            : ReaderHTMLUtilities.paragraphs(fromPlainText: plainText)
 
         for para in paragraphs {
             let line = para + "\n"

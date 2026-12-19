@@ -295,6 +295,13 @@ struct ReaderSettingsView: View {
                     SettingsRowLabel(localized("繁簡轉換"), systemImage: "character.book.closed")
                 }
             }
+
+            Toggle(isOn: Binding(
+                get: { GlobalSettings.shared.readerStripDuplicateTitle },
+                set: { GlobalSettings.shared.readerStripDuplicateTitle = $0 }
+            )) {
+                SettingsRowLabel(localized("去除重複標題"), systemImage: "doc.text")
+            }
         } header: {
             Text(localized("文字"))
                 .foregroundStyle(DSColor.textSecondary)
