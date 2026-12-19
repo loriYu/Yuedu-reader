@@ -495,8 +495,58 @@ final class ReaderConfig: ObservableObject {
     }
 }
 
+/// 界面文案繁→简（方案 A）：仅当系统为简体中文时，把开发期写死的繁体界面词
+/// 按大陆习惯转简体。正文阅读的繁简转换走 `TextConversion`，不经这里。
+enum InterfaceSimplifier {
+    /// 系统首选语言是否简体中文区（hans/cn/sg/my）；繁体区（hant/tw/hk/mo）与非中文不转。
+    static var active: Bool {
+        guard let code = Bundle.main.preferredLocalizations.first?.lowercased() else { return false }
+        if code.contains("hant") || code == "zh-tw" || code == "zh-hk" || code == "zh-mo" { return false }
+        if code.hasPrefix("en") || code.hasPrefix("ja") || code.hasPrefix("ko") { return false }
+        return code.contains("hans") || code == "zh" || code.contains("cn") || code.contains("sg") || code.contains("my")
+    }
+
+    /// 台湾用词 → 大陆用词，按繁体原形匹配；长词在前，避免短词先命中。
+    private static let mainlandVocabulary: [(traditional: String, simplified: String)] = [
+        ("資料夾", "文件夹"),
+        ("資訊", "信息"), ("資料", "数据"), ("程式", "程序"),
+        ("軟體", "软件"), ("硬體", "硬件"), ("韌體", "固件"),
+        ("網路", "网络"), ("網站", "网站"), ("資源", "资源"), ("訊息", "消息"),
+        ("紀錄", "记录"), ("螢幕", "屏幕"), ("影片", "视频"),
+        ("陣列", "数组"), ("迴圈", "循环"), ("變數", "变量"), ("函式", "函数"),
+        ("參數", "参数"), ("註解", "注释"), ("備註", "备注"), ("檔案", "文件"),
+        ("視窗", "窗口"), ("按鈕", "按钮"), ("選單", "菜单"), ("項目", "项目"),
+        ("書籤", "书签"), ("搜尋", "搜索"), ("熱門", "热门"), ("下載", "下载"),
+        ("線上", "线上"), ("離線", "离线"), ("雲端", "云端"), ("備份", "备份"),
+        ("還原", "还原"), ("匯出", "导出"), ("匯入", "导入"),
+        ("預設", "默认"), ("重新命名", "重命名"),
+    ]
+
+    static func simplify(_ text: String) -> String {
+        guard active, !text.isEmpty else { return text }
+        // 1. 先按繁体原形做词级替换（大陆词本身已是简体字形）。
+        var result = text
+        for pair in mainlandVocabulary {
+            result = result.replacingOccurrences(of: pair.traditional, with: pair.simplified)
+        }
+        // 2. ICU 把剩余繁体字形转简体；字数/UTF-16 宽度不一致则保留原文。
+        guard let converted = result.applyingTransform(StringTransform(rawValue: "Hant-Hans"), reverse: false),
+              converted != result else { return result }
+        let originals = Array(result)
+        let candidates = Array(converted)
+        guard originals.count == candidates.count else { return result }
+        var out = String()
+        out.reserveCapacity(converted.utf8.count)
+        for (original, candidate) in zip(originals, candidates) {
+            out.append(original.utf16.count == candidate.utf16.count ? candidate : original)
+        }
+        return out
+    }
+}
+
 func localized(_ key: String, bundle: Bundle = .main) -> String {
-    NSLocalizedString(key, bundle: bundle, comment: "")
+    let raw = NSLocalizedString(key, bundle: bundle, comment: "")
+    return InterfaceSimplifier.simplify(raw)
 }
 
 enum AppearanceColorScheme: String, Equatable {
