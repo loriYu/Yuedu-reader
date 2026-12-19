@@ -2,6 +2,14 @@ name: Build unsigned IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      configuration:
+        description: "构建配置：Debug 为快包（验功能），Release 为正式包（优化/瘦身）"
+        type: choice
+        default: Release
+        options:
+          - Release
+          - Debug
   push:
     branches: [ main ]
 
@@ -12,6 +20,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Cache SPM packages and build intermediates
+        uses: actions/cache@v4
+        with:
+          # SourcePackages holds resolved SPM dependencies; Intermediates.noindex
+          # holds compiled objects, so repeat builds reuse both instead of rebuilding
+          # every dependency and module from scratch.
+          path: |
+            build/SourcePackages
+            build/Build/Intermediates.noindex
+          key: spm-${{ runner.os }}-${{ inputs.configuration || 'Release' }}-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ inputs.configuration || 'Release' }}-
 
       - name: Show toolchain
         run: |
@@ -54,12 +75,14 @@ jobs:
 
       - name: Build (unsigned)
         continue-on-error: true
+        env:
+          CONFIGURATION: ${{ inputs.configuration || 'Release' }}
         run: |
           set -o pipefail
           xcodebuild \
             -project Yuedu-Reader.xcodeproj \
             -scheme Yuedu-Reader \
-            -configuration Release \
+            -configuration "$CONFIGURATION" \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
@@ -100,7 +123,7 @@ jobs:
         if: always() && hashFiles('Yuedu-unsigned.ipa') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: Yuedu-unsigned-ipa
+          name: Yuedu-unsigned-ipa-${{ inputs.configuration || 'Release' }}
           path: Yuedu-unsigned.ipa
           retention-days: 30
 
@@ -116,7 +139,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Yuedu-unsigned-dsym
+          name: Yuedu-unsigned-dsym-${{ inputs.configuration || 'Release' }}
           path: dsym
           retention-days: 30
 
@@ -124,6 +147,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
+          name: build-log-${{ inputs.configuration || 'Release' }}
           path: build.log
           retention-days: 7

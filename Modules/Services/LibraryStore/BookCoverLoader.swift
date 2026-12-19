@@ -80,7 +80,9 @@ enum BookCoverLoader {
     /// and a TLS negotiation each time.
     private static let failureTTL: TimeInterval = 15 * 60
     private static let failureLock = NSLock()
-    private static var failures: [String: Date] = [:]
+    // Guarded by `failureLock`; marked unsafe so Swift 6 accepts the lock-protected
+    // shared dictionary on this Sendable loader.
+    private nonisolated(unsafe) static var failures: [String: Date] = [:]
 
     /// True if this key recently failed and is still inside its retry-suppression window.
     private static func isFailureFresh(key: String) -> Bool {

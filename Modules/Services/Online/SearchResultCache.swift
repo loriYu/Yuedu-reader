@@ -80,8 +80,10 @@ final class SearchResultCache: Sendable {
     /// A result this small stays memory-only: one or two hits are not worth a cache
     /// file, and the next search simply refetches it.
     private static let persistMinimumCount = 10
-    private var pendingEntries: [String: Entry] = [:]
-    private var flushScheduled = false
+    // All access goes through `writeQueue`; marked unsafe so Swift 6 accepts these
+    // mutable members on this Sendable-conforming cache.
+    private nonisolated(unsafe) var pendingEntries: [String: Entry] = [:]
+    private nonisolated(unsafe) var flushScheduled = false
     private let directory: URL
 
     init(directory: URL? = nil) {
