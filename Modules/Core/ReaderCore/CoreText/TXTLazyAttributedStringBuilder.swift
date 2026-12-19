@@ -87,7 +87,8 @@ struct TXTLazyAttributedStringBuilder: AttributedStringBuilding {
 
         let chapterTitle = chapterTitle(at: index)
         let rawParagraphs = TXTChapterParser.paragraphsForChapterContent(chapterText)
-        let paragraphs = GlobalSettings.shared.readerStripDuplicateTitle
+        let stripDuplicateTitle = await GlobalSettings.shared.readerStripDuplicateTitle
+        let paragraphs = stripDuplicateTitle
             ? ReaderHTMLUtilities.strippingLeadingTitleParagraphs(rawParagraphs, title: chapterTitle)
             : rawParagraphs
 
