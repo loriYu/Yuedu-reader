@@ -716,9 +716,14 @@ final class TTSCoordinator: ObservableObject {
         }
         errorMessage = nil
         activeEngine = resolveEngine(for: text)
-        ttsLog("[TTS][Coordinator] speak requested engine=\(currentEngine === systemEngine ? "system" : "http") textCount=\(text.count) title=\(title) rate=\(speechRate)")
+        ttsDiag("[TTS][Coordinator] speak requested", context: [
+            "engine": currentEngine === systemEngine ? "system" : "http",
+            "textCount": text.count,
+            "title": title,
+            "rate": speechRate
+        ])
         guard activateAudioSession() else {
-            ttsLog("[TTS][Coordinator] speak aborted audio session activation failed")
+            ttsDiag("[TTS][Coordinator] speak aborted audio session activation failed", level: .warning)
             return
         }
         ttsLog("[TTS][Coordinator] configure engine audio session ownership")
@@ -742,9 +747,11 @@ final class TTSCoordinator: ObservableObject {
             pronunciationHints: pronunciationHints,
             speakerAttributions: speakerAttributions
         )
-        ttsLog("[TTS][Coordinator] engine speak returned enginePlaying=\(currentEngine.isPlaying)")
+        ttsDiag("[TTS][Coordinator] engine speak returned", context: [
+            "enginePlaying": currentEngine.isPlaying
+        ])
         guard currentEngine.isPlaying else {
-            ttsLog("[TTS][Coordinator] engine not playing after speak; stopping")
+            ttsDiag("[TTS][Coordinator] engine not playing after speak; stopping", level: .warning)
             stop()
             return
         }
@@ -1008,7 +1015,7 @@ final class TTSCoordinator: ObservableObject {
                 Self.activeSystemMediaCoordinator = nil
             }
         }
-        ttsLog("[TTS][Coordinator] stop done reason=\(reason)")
+        ttsDiag("[TTS][Coordinator] stop done", context: ["reason": reason])
     }
 
     func refreshNowPlayingForSystemSurfaces() {

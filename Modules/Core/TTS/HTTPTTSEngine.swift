@@ -524,7 +524,11 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             return
         }
 
-        ttsLog("[TTS][HTTPEngine] playChunk waiting download index=\(index)")
+        ttsDiag("[TTS][HTTPEngine] playChunk waiting download", context: [
+            "index": index,
+            "cached": audioCache.count,
+            "active": activeTasks.count
+        ])
         downloadChunk(at: index, token: token, priority: .current)
         startPreloading(token: token)
     }
@@ -830,7 +834,9 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     /// End the session with a visible error when the audio graph itself cannot continue.
     private func failPlayback(_ error: Error, token: UUID) {
         guard token == playbackToken else { return }
-        ttsLog("[TTS][HTTPEngine] playback failed error=\(error.localizedDescription)")
+        ttsDiag("[TTS][HTTPEngine] playback failed", level: .warning, context: [
+            "error": error.localizedDescription
+        ])
         resetPlaybackState()
         onError?(error)
         onStop?()
@@ -971,7 +977,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
 
     private func handlePageChunksFinished(token: UUID) {
         guard token == playbackToken else { return }
-        ttsLog("[TTS][HTTPEngine] page chunks finished count=\(segments.count)")
+        ttsDiag("[TTS][HTTPEngine] page chunks finished", context: ["count": segments.count])
 
         switch onPageFinished?() ?? .finished {
         case let .ready(next) where !next.text.isEmpty:
@@ -985,6 +991,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         case .waiting:
             enterWaitingForNextUnit()
         case .ready, .finished:
+            ttsDiag("[TTS][HTTPEngine] chapter end: session finishing", level: .warning)
             resetPlaybackState()
             onStop?()
         }
@@ -1000,7 +1007,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         isPlaying = true
         beginBackgroundTask()
         startSilence()
-        ttsLog("[TTS][HTTPEngine] waiting for next unit")
+        ttsDiag("[TTS][HTTPEngine] waiting for next chapter")
     }
 
     func supplyPendingUnit(_ unit: TTSNarrationUnit) {
@@ -1009,7 +1016,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             return
         }
         guard !unit.text.isEmpty else {
-            ttsLog("[TTS][HTTPEngine] supplyPendingUnit empty text; stopping")
+            ttsDiag("[TTS][HTTPEngine] supplyPendingUnit empty text; stopping", level: .warning)
             isWaitingForNextUnit = false
             resetPlaybackState()
             onStop?()
@@ -1020,7 +1027,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             pendingUnit = unit
             return
         }
-        ttsLog("[TTS][HTTPEngine] supplyPendingUnit resuming textCount=\(unit.text.count)")
+        ttsDiag("[TTS][HTTPEngine] supplyPendingUnit resuming", context: ["textCount": unit.text.count])
         isWaitingForNextUnit = false
         // `speak` resets state and mints a fresh token — the wait IS the chapter boundary.
         speak(

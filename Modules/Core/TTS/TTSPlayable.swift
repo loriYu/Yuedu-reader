@@ -17,6 +17,15 @@ func ttsLog(_ message: String) {
     AppLogger.render(message, level: .trace)
 }
 
+/// 可导出的 TTS 里程碑/异常（notice 及以上），不依赖详细追踪开关。
+///
+/// 卡顿循环（停顿—续读）和中途停止都落在引擎层：普通 `ttsLog` 是 `.trace`，
+/// 详细追踪关闭时会被挡在门外，导出来的日志看不到引擎走到哪一步。关键节点走
+/// 这里，保证下一份诊断日志能直接看出是卡段下载、章等待还是会话被停。
+func ttsDiag(_ message: String, context: [String: Any] = [:], level: DiagnosticSeverity = .notice) {
+    AppLogger.render(message, context: context, level: level)
+}
+
 /// What the host has to say when an engine reaches the end of the current chapter.
 ///
 /// `waiting` exists because "the next chapter's text isn't in memory yet" and "there is no
