@@ -76,7 +76,7 @@ jobs:
       - name: Package IPA
         if: always()
         run: |
-          APP=$(find build/Build/Products -maxdepth 2 -name "*.app" -path "*-iphoneos" | head -n 1)
+          APP=$(find build/Build/Products/*-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
           if [ -z "$APP" ]; then echo "APP 未生成，跳过打包"; exit 0; fi
           echo "APP=$APP"
           mkdir -p Payload
