@@ -756,6 +756,13 @@ final class TTSCoordinator: ObservableObject {
         if sleepMinutes > 0 { startSleepTimer() }
     }
 
+    /// Preload the next chapter's opening segment ahead of the chapter boundary. Only the
+    /// network engine holds a preload buffer; the system engine ignores the hint.
+    func preloadNextUnit(_ unit: TTSNarrationUnit) {
+        guard !unit.text.isEmpty else { return }
+        currentEngine.preloadNextUnit(unit)
+    }
+
     func pause() {
         ttsLog("[TTS][Coordinator] pause requested coordinatorPlaying=\(isPlaying) enginePlaying=\(currentEngine.isPlaying)")
         guard hasActivePlaybackSession else {

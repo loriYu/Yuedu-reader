@@ -1300,6 +1300,7 @@ extension ReaderView {
         ensureChapterReady(chapterIndex: next, priority: .prefetch)
         guard let engine = epubRenderer.engine, usesCoreTextEPUB else {
             prefetchTTSDialogue(for: next)
+            scheduleNextChapterPreload(next)
             return
         }
         Task { @MainActor in
@@ -1307,7 +1308,20 @@ extension ReaderView {
             AppLogger.render("⟐ [TTS][AI] next chapter=\(next) layout=\(outcome.rawValue)", level: .notice)
             // Analysed while this chapter plays, so the next one starts without a wait.
             prefetchTTSDialogue(for: next)
+            scheduleNextChapterPreload(next)
         }
+    }
+
+    /// Pre-synthesize the next chapter's opening segment while the current one still plays,
+    /// so the chapter boundary does not wait on a fresh cloud request. Only the opening
+    /// segment is buffered; the rest follow the normal in-chapter preload once it starts.
+    private func scheduleNextChapterPreload(_ chapterIndex: Int) {
+        var narration = narrationForTTSChapter(chapterIndex)
+        switch attachTTSDialogue(to: narration, chapterIndex: chapterIndex) {
+        case let .ready(analysed): narration = analysed
+        case .needsAnalysis: break
+        }
+        ttsCoordinator.preloadNextUnit(narration)
     }
 
     /// Enter the wait for `target`. Kicks the fetch if the content isn't cached; otherwise

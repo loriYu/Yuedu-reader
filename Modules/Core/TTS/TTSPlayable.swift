@@ -125,6 +125,10 @@ protocol TTSPlayable: AnyObject {
     /// Apply a new rate to the playback session already in progress, so a slider change
     /// takes effect immediately instead of only on the next `speak`.
     func updateRate(_ rate: Float)
+    /// Preload the opening segment of the next chapter while the current one plays, so the
+    /// chapter boundary does not wait on a fresh cloud request. Engines without a preload
+    /// buffer ignore this.
+    func preloadNextUnit(_ unit: TTSNarrationUnit)
     func configureAudioSessionOwnership(_ enabled: Bool)
     /// Rebuild playback after iOS reports that the media services were reset.
     func recoverAfterAudioSessionReset()
@@ -143,5 +147,9 @@ extension TTSPlayable {
 
     func speak(text: String, title: String, rate: Float, pronunciationHints: [TTSPronunciationHint]) {
         speak(text: text, title: title, rate: rate, pronunciationHints: pronunciationHints, speakerAttributions: nil)
+    }
+
+    func preloadNextUnit(_ unit: TTSNarrationUnit) {
+        // No preload buffer: ignore the hint.
     }
 }

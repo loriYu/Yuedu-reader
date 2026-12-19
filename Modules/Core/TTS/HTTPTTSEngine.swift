@@ -73,6 +73,18 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     private var trimsSilence = true
     private var pendingPlaybackIndex: Int?
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+
+    // MARK: - Cross-chapter preload buffer
+    /// The next chapter's first segment is synthesized while the current chapter still plays,
+    /// so the chapter boundary does not wait on a fresh cloud request. Only the opening
+    /// segment is cached — never the whole chapter — to bound memory and network load.
+    private var nextSegments: [TTSSpeakableSegment] = []
+    private var nextSpeechChunks: [String] = []
+    private var nextCache: [Int: Data] = [:]
+    private var nextActiveTasks: [Int: DownloadTask] = [:]
+    private var nextProvider: TTSAudioProvider?
+    private var nextFingerprint: String?
+    private var currentFingerprint: String?
     /// Playback offset (seconds into the current chunk) captured at `pause`, so a resume that
     /// has to reload cached bytes can seek back instead of replaying the whole sentence.
     private var resumePlaybackTime: TimeInterval = 0
@@ -130,68 +142,55 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             return
         }
 
-        resetPlaybackState()
-        // Snapshot per narration unit; changing settings never cancels audible work.
-        maxConcurrentDownloads = GlobalSettings.shared.ttsPreSynthesisConcurrency
-        do {
-            // Capture the voice for this narration unit so queued preloads cannot change
-            // voice when the settings screen edits the selection mid-request.
-            audioProvider = try injectedAudioProvider ?? TTSAudioProviderSelection.make(
-                template: GlobalSettings.shared.httpTtsUrlTemplate,
+        let fingerprint = Self.fingerprint(text: text, attributions: speakerAttributions?.count ?? 0)
+
+        // Reuse the opening segment synthesized ahead of time for this same chapter, instead
+        // of dropping it in the chapter-boundary reset.
+        let migrated = adoptNextChapterIfMatches(fingerprint)
+        if migrated {
+            resetTransientPlaybackState()
+        } else {
+            resetPlaybackState()
+            // Snapshot per narration unit; changing settings never cancels audible work.
+            maxConcurrentDownloads = GlobalSettings.shared.ttsPreSynthesisConcurrency
+            do {
+                // Capture the voice for this narration unit so queued preloads cannot change
+                // voice when the settings screen edits the selection mid-request.
+                audioProvider = try injectedAudioProvider ?? TTSAudioProviderSelection.make(
+                    template: GlobalSettings.shared.httpTtsUrlTemplate,
+                    isDirectChapterAudio: isDirectChapterAudio
+                )
+            } catch {
+                onError?(error)
+                return
+            }
+            segments = splitSegments(
+                text: text,
+                hints: pronunciationHints,
+                attributions: speakerAttributions,
+                provider: audioProvider,
                 isDirectChapterAudio: isDirectChapterAudio
             )
-        } catch {
-            onError?(error)
-            return
-        }
-        let family = Self.family(of: audioProvider)
-        gapTrace = TTSParagraphGapTrace(engine: "http-\(family.rawValue)")
-        // An imported source can only voice an emotion through its own template.
-        let deliveryAudible = family != .bookSource
-            || CustomHTTPProvider.templateTakesDelivery(GlobalSettings.shared.httpTtsUrlTemplate)
-        let rendersDelivery = deliveryAudible
-            && speakerAttributions?.contains { $0.delivery?.isNeutral == false } == true
-        let voicedSpeakers = TTSRoleVoiceCast.speakersWithSpeakableVoices(in: roleVoices, family: family)
-        segments = isDirectChapterAudio
-            ? [TTSSpeakableSegment(
-                text: text,
-                sourceRange: NSRange(location: 0, length: (text as NSString).length)
-              )]
-            : TTSPronunciationProjector.segments(
-                text,
-                targetLength: targetChunkLength,
-                hints: pronunciationHints,
-                // Every network path can change voice between segments: 微軟線上語音 and Azure
-                // by rebuilding the SSML, OpenAI and MiMo by naming another voice, an imported
-                // source by using a different imported source. Direct chapter audio cannot —
-                // there is no text to re-speak.
-                multiRole: rendersDelivery || !voicedSpeakers.isEmpty,
-                aliases: roleAliases,
-                precomputed: speakerAttributions,
-                needsOwnSegment: { attribution in
-                    TTSRoleVoiceCast.needsOwnSegment(
-                        attribution,
-                        voicedSpeakers: voicedSpeakers,
-                        rendersDelivery: rendersDelivery
-                    )
-                }
-            )
-        speechChunks = segments.map {
-            TTSPronunciationSpeechText(text: $0.text, hints: $0.pronunciationHints).text
-        }
-        guard !segments.isEmpty else {
-            ttsLog("[TTS][HTTPEngine] speak aborted no chunks")
-            return
+            speechChunks = segments.map {
+                TTSPronunciationSpeechText(text: $0.text, hints: $0.pronunciationHints).text
+            }
+            guard !segments.isEmpty else {
+                ttsLog("[TTS][HTTPEngine] speak aborted no chunks")
+                return
+            }
         }
 
-        playbackToken = UUID()
-        lastTitle = title
-        lastRate = rate
+        let family = Self.family(of: audioProvider)
+        gapTrace = TTSParagraphGapTrace(engine: "http-\(family.rawValue)")
         trimsSilence = !isDirectChapterAudio
         serverControlsSpeed = !isDirectChapterAudio
             && (audioProvider is EdgeTTSAudioProvider
                 || audioProvider is AzureTTSAudioProvider
                 || GlobalSettings.shared.httpTtsUrlTemplate.contains("speakSpeed"))
+        currentFingerprint = fingerprint
+        playbackToken = UUID()
+        lastTitle = title
+        lastRate = rate
         currentIndex = 0
         isPaused = false
         isPlaying = true
@@ -199,6 +198,134 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
 
         ttsLog("[TTS][HTTPEngine] chunked count=\(segments.count) firstCount=\(segments.first?.text.count ?? 0)")
         playChunk(at: 0, token: playbackToken)
+    }
+
+    /// Stable-ish identity for a narration unit, used only to tell the preloaded next chapter
+    /// apart from the one currently playing. Collisions are harmless: a miss just re-synthesizes.
+    private static func fingerprint(text: String, attributions: Int) -> String {
+        "\(text.count)|\(text.prefix(16))|\(attributions)"
+    }
+
+    private func splitSegments(
+        text: String,
+        hints: [TTSPronunciationHint],
+        attributions: [TTSSpeakerAnnotator.Attribution]?,
+        provider: TTSAudioProvider,
+        isDirectChapterAudio: Bool
+    ) -> [TTSSpeakableSegment] {
+        if isDirectChapterAudio {
+            return [TTSSpeakableSegment(
+                text: text,
+                sourceRange: NSRange(location: 0, length: (text as NSString).length)
+            )]
+        }
+        let family = Self.family(of: provider)
+        // An imported source can only voice an emotion through its own template.
+        let deliveryAudible = family != .bookSource
+            || CustomHTTPProvider.templateTakesDelivery(GlobalSettings.shared.httpTtsUrlTemplate)
+        let rendersDelivery = deliveryAudible
+            && attributions?.contains { $0.delivery?.isNeutral == false } == true
+        let voicedSpeakers = TTSRoleVoiceCast.speakersWithSpeakableVoices(in: roleVoices, family: family)
+        return TTSPronunciationProjector.segments(
+            text,
+            targetLength: targetChunkLength,
+            hints: hints,
+            // Every network path can change voice between segments: 微軟線上語音 and Azure
+            // by rebuilding the SSML, OpenAI and MiMo by naming another voice, an imported
+            // source by using a different imported source. Direct chapter audio cannot —
+            // there is no text to re-speak.
+            multiRole: rendersDelivery || !voicedSpeakers.isEmpty,
+            aliases: roleAliases,
+            precomputed: attributions,
+            needsOwnSegment: { attribution in
+                TTSRoleVoiceCast.needsOwnSegment(
+                    attribution,
+                    voicedSpeakers: voicedSpeakers,
+                    rendersDelivery: rendersDelivery
+                )
+            }
+        )
+    }
+
+    /// Synthesize the opening segment of the next chapter ahead of time, while the current
+    /// chapter still plays. Only the first segment is preloaded; the rest follow the normal
+    /// in-chapter preload once the chapter starts.
+    func preloadNextUnit(_ unit: TTSNarrationUnit) {
+        let text = unit.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let fingerprint = Self.fingerprint(text: text, attributions: unit.speakerAttributions?.count ?? 0)
+        // Never treat the chapter currently playing as the "next" one.
+        guard fingerprint != currentFingerprint else { return }
+        // Already preloading this same chapter.
+        if nextFingerprint == fingerprint { return }
+
+        clearNextBuffer()
+        let isDirectChapterAudio = DirectChapterAudioResolver.request(from: text) != nil
+        guard isDirectChapterAudio
+            || !GlobalSettings.shared.httpTtsUrlTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return }
+
+        let provider: TTSAudioProvider
+        do {
+            provider = try injectedAudioProvider ?? TTSAudioProviderSelection.make(
+                template: GlobalSettings.shared.httpTtsUrlTemplate,
+                isDirectChapterAudio: isDirectChapterAudio
+            )
+        } catch {
+            ttsLog("[TTS][HTTPEngine] preloadNextUnit provider failed: \(error.localizedDescription)")
+            return
+        }
+
+        let segs = splitSegments(
+            text: text,
+            hints: unit.pronunciationHints,
+            attributions: unit.speakerAttributions,
+            provider: provider,
+            isDirectChapterAudio: isDirectChapterAudio
+        )
+        guard !segs.isEmpty else { return }
+
+        nextSegments = segs
+        nextSpeechChunks = segs.map {
+            TTSPronunciationSpeechText(text: $0.text, hints: $0.pronunciationHints).text
+        }
+        nextProvider = provider
+        nextFingerprint = fingerprint
+        preloadNextChunk(at: 0)
+    }
+
+    private func preloadNextChunk(at index: Int) {
+        guard nextSegments.indices.contains(index),
+              nextCache[index] == nil,
+              nextActiveTasks[index] == nil else { return }
+        guard let provider = nextProvider else { return }
+        let chunkText = nextSpeechChunks[index]
+        let requestID = UUID()
+        let task = Task { [weak self, provider] in
+            guard let self else { return }
+            do {
+                let data = try await self.fetchAudioDataWithRetry(
+                    provider: provider,
+                    text: chunkText,
+                    title: self.lastTitle,
+                    rate: self.lastRate,
+                    index: index
+                )
+                guard !Task.isCancelled else { return }
+                self.storeNextDownload(data, index: index, requestID: requestID)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.nextActiveTasks[index] = nil
+            }
+        }
+        nextActiveTasks[index] = DownloadTask(id: requestID, task: task)
+    }
+
+    private func storeNextDownload(_ data: Data, index: Int, requestID: UUID) {
+        guard nextActiveTasks[index]?.id == requestID else { return }
+        nextActiveTasks[index] = nil
+        nextCache[index] = data
+        ttsLog("[TTS][HTTPEngine] next chapter segment cached index=\(index) bytes=\(data.count)")
     }
 
     func pause() {
@@ -302,6 +429,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         // Server-synthesized audio embeds the old speed, so everything downloaded so far is
         // stale: drop it and re-synthesize from the current chunk at the new speed.
         invalidateDownloads()
+        clearNextBuffer()
         failedPreloads.removeAll()
         audioCache.removeAll()
         pendingPlaybackIndex = nil
@@ -913,6 +1041,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
 
     private func resetPlaybackState() {
         invalidateDownloads()
+        clearNextBuffer()
         isWaitingForNextUnit = false
         pendingUnit = nil
         failedPreloads.removeAll()
@@ -929,6 +1058,49 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         stopSilence()
         gapTrace.reset()
         endBackgroundTask()
+    }
+
+    /// Reset only the transient playback state while keeping a migrated chapter's cached
+    /// audio and segments intact (the preloaded next chapter was adopted wholesale).
+    private func resetTransientPlaybackState() {
+        invalidateDownloads()
+        failedPreloads.removeAll()
+        pendingPlaybackIndex = nil
+        loadedPlayerIndex = nil
+        queuedPlayerIndex = nil
+        resumePlaybackTime = 0
+        isPaused = false
+        audioPlayer?.clear()
+    }
+
+    /// Adopt the preloaded next chapter's opening segment, if it matches the chapter about to
+    /// be spoken. Returns false when there is no matching preload (the normal path then runs
+    /// the full reset and synthesizes from the top).
+    private func adoptNextChapterIfMatches(_ fingerprint: String) -> Bool {
+        guard nextFingerprint == fingerprint,
+              !nextSegments.isEmpty,
+              let nextProvider,
+              nextCache[0] != nil else {
+            return false
+        }
+        segments = nextSegments
+        speechChunks = nextSpeechChunks
+        audioCache = nextCache
+        audioProvider = nextProvider
+        clearNextBuffer()
+        currentFingerprint = fingerprint
+        ttsLog("[TTS][HTTPEngine] adopted preloaded next chapter segments=\(segments.count) cached=\(audioCache.count)")
+        return true
+    }
+
+    private func clearNextBuffer() {
+        nextActiveTasks.values.forEach { $0.task.cancel() }
+        nextActiveTasks.removeAll()
+        nextSegments.removeAll()
+        nextSpeechChunks.removeAll()
+        nextCache.removeAll()
+        nextProvider = nil
+        nextFingerprint = nil
     }
 
     // MARK: - Silence keep-alive
