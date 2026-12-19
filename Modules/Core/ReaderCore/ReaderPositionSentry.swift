@@ -303,6 +303,10 @@ final class ReaderPositionSentry {
 
         guard let previous = lastCommitted else { return }
 
+        // Repeated commit of the same position is a layout-arrival echo, not a move:
+        // reporting it again would flood the notice log with "no source" lines.
+        guard position != previous else { return }
+
         // Nothing declared this move, no page-turn expectation predicted it, and the
         // reader did not make it themselves. That is the definition of unaccounted for,
         // and it does not depend on how far it went.

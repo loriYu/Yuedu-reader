@@ -330,6 +330,13 @@ final class CoreTextPageEngine: PageRenderingProvider, LinkNavigationProviding, 
     private var nextLayoutInvalidationOperationID: UInt64 = 0
     private var activeLayoutInvalidationOperationID: UInt64?
 
+    /// Last viewport + typography a full layout was actually run for. An invalidation
+    /// that reports the same size and identical settings leaves the installed layouts
+    /// valid; clearing every layout and re-paginating every held chapter is the most
+    /// expensive thing this engine does, so the redundant transaction is skipped.
+    private var lastLaidOutSize: CGSize = .zero
+    private var lastLaidOutSettings: ReaderRenderSettings?
+
     private let attributedBuilder: any AttributedStringBuilding
     private let chapterDocumentStore: ChapterDocumentStore
     private let paginationManager: PaginationManager
@@ -1354,6 +1361,21 @@ final class CoreTextPageEngine: PageRenderingProvider, LinkNavigationProviding, 
         newSize: CGSize,
         ensuringSpine spineIndex: Int?
     ) async {
+        // Dedup: the invalidation carries the same viewport and unchanged typography, so
+        // the installed layouts are still valid. Skip instead of bumping the generation
+        // and clearing every held chapter — the redundant full re-paginate seen in the
+        // reader diagnostic (440×956 → 440×956, four chapters rebuilt twice).
+        let sizeUnchanged =
+            abs(newSize.width - lastLaidOutSize.width) <= 0.5 &&
+            abs(newSize.height - lastLaidOutSize.height) <= 0.5
+        if sizeUnchanged, let lastSettings = lastLaidOutSettings,
+           lastSettings == renderSettings {
+            AppLogger.render(
+                "⟐ invalidateLayout skipped: unchanged size=\(newSize) fontSize=\(renderSettings.fontSize)",
+                level: .notice
+            )
+            return
+        }
         AppLogger.render("[FlipTrace] invalidateLayout newSize=\(newSize) oldSize=\(renderSize) loaded=\(_layouts.keys.sorted()) pending=\(preloadTasks.keys.sorted())")
         let restorePosition: CoreTextReadingPosition? = readingAnchor
         cancelPendingWork()
@@ -1362,6 +1384,8 @@ final class CoreTextPageEngine: PageRenderingProvider, LinkNavigationProviding, 
         activeLayoutInvalidationOperationID = operationID
         isRelaying = true
         renderSize = newSize
+        lastLaidOutSize = newSize
+        lastLaidOutSettings = renderSettings
         updateBuilderRenderSize(newSize)
         paginationManager.invalidate(reason: .viewSizeChanged)
 

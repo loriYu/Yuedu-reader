@@ -72,6 +72,16 @@ final class SearchResultCache: Sendable {
     private let writeQueue = DispatchQueue(
         label: "com.yuedu.searchResultCache.write", qos: .utility
     )
+    /// Results arriving within this stretch are flushed together, instead of encoding
+    /// and writing one cache file per source. A wide aggregate search fans out to
+    /// dozens of sources; one write per source encoded a small JSON and hit the disk
+    /// dozens of times in twenty seconds.
+    private static let flushDelay: TimeInterval = 1.5
+    /// A result this small stays memory-only: one or two hits are not worth a cache
+    /// file, and the next search simply refetches it.
+    private static let persistMinimumCount = 10
+    private var pendingEntries: [String: Entry] = [:]
+    private var flushScheduled = false
     private let directory: URL
 
     init(directory: URL? = nil) {
@@ -113,23 +123,39 @@ final class SearchResultCache: Sendable {
         // Don't persist empty results: caching a 0 would make a transient failure
         // (timeout / not-yet-logged-in / server hiccup) sticky for `days`.
         guard days > 0, !books.isEmpty, let key = cacheKey(query: query, source: source) else { return }
+        // Small results stay memory-only; see `persistMinimumCount`.
+        guard books.count >= Self.persistMinimumCount else { return }
         let entry = Entry(
             books: books.map { CachedBook($0, source: source) },
             timestamp: now
         )
-        // Fire-and-forget: nothing waits on the cache being written, and encoding a
-        // 500-book aggregate result is heavy enough that doing it inline made the
-        // search path pay for the *next* search's speed-up. Losing an entry to an
-        // app kill just costs one re-fetch.
-        let url = fileURL(for: key)
+        // Debounced: stash the entry and flush the whole pending batch once the fan-out
+        // settles, instead of one encode + atomic write per source. Losing an entry to
+        // an app kill inside the window just costs one re-fetch.
         let sourceName = source.bookSourceName
         writeQueue.async {
-            do {
-                let data = try JSONEncoder().encode(entry)
-                try data.write(to: url, options: .atomic)
-                DiskWriteTally.record(Self.diskWriteTallyName, reason: "books=\(entry.books.count)", bytes: data.count)
-            } catch {
-                AppLogger.cache("Search result cache not saved", error: error, context: ["source": sourceName])
+            self.pendingEntries[key] = entry
+            guard !self.flushScheduled else { return }
+            self.flushScheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.flushDelay) { [weak self] in
+                self?.flushPending(sourceName: sourceName)
+            }
+        }
+    }
+
+    private func flushPending(sourceName: String) {
+        writeQueue.async {
+            let pending = self.pendingEntries
+            self.pendingEntries.removeAll()
+            self.flushScheduled = false
+            for (key, entry) in pending {
+                do {
+                    let data = try JSONEncoder().encode(entry)
+                    try data.write(to: self.fileURL(for: key), options: .atomic)
+                    DiskWriteTally.record(Self.diskWriteTallyName, reason: "books=\(entry.books.count)", bytes: data.count)
+                } catch {
+                    AppLogger.cache("Search result cache not saved", error: error, context: ["source": sourceName])
+                }
             }
         }
     }

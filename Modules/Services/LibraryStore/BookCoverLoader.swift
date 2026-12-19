@@ -74,6 +74,45 @@ enum BookCoverLoader {
         pipeline.cachedNetworkImage(forKey: cacheKey(for: urlString, session: session))
     }
 
+    /// How long a failed cover URL is suppressed before it is retried. A dead CDN
+    /// (TLS handshake failure, persistent 403/404) otherwise reconnected every time
+    /// the shelf or discover page came back on screen, wasting a network round trip
+    /// and a TLS negotiation each time.
+    private static let failureTTL: TimeInterval = 15 * 60
+    private static let failureLock = NSLock()
+    private static var failures: [String: Date] = [:]
+
+    /// True if this key recently failed and is still inside its retry-suppression window.
+    private static func isFailureFresh(key: String) -> Bool {
+        failureLock.lock()
+        defer { failureLock.unlock() }
+        guard let failedAt = failures[key] else { return false }
+        if Date().timeIntervalSince(failedAt) >= failureTTL {
+            failures.removeValue(forKey: key)
+            return false
+        }
+        return true
+    }
+
+    private static func recordFailure(key: String) {
+        failureLock.lock()
+        failures[key] = Date()
+        failureLock.unlock()
+    }
+
+    private static func clearFailure(key: String) {
+        failureLock.lock()
+        failures.removeValue(forKey: key)
+        failureLock.unlock()
+    }
+
+    /// A cancelled fetch is teardown, not a dead source: do not pin it as a failure.
+    private static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return false
+    }
+
     /// Drops decoded cover bitmaps without touching the persisted cover files: memory
     /// reclaim only. When cover *files* change, the writer invalidates instead
     /// (`BookCoverFileStore`, `CoverImagePipeline.invalidateDownloadedBookCovers`), which
@@ -92,6 +131,7 @@ enum BookCoverLoader {
         }
         let key = cacheKey(for: trimmed, session: session)
         if let cached = pipeline.cachedNetworkImage(forKey: key) { return cached }
+        if isFailureFresh(key: key) { return nil }
         return await pipeline.coalescedNetworkLoad(key: key, decode: { decodedCover(from: $0) }) {
             await fetchCover(urlString: trimmed, headers: headers, session: session)
         }
@@ -114,8 +154,9 @@ enum BookCoverLoader {
             return FetchedNetworkCover(image: image, bytes: nil)
         }
         var request = URLRequest(url: url)
-        for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+        for (headerKey, value) in headers { request.setValue(value, forHTTPHeaderField: headerKey) }
 
+        let failureKey = cacheKey(for: urlString, session: session)
         let data: Data
         let response: URLResponse
         await CoverDownloadGate.shared.enter(limit: downloadLimit)
@@ -124,6 +165,7 @@ enum BookCoverLoader {
         catch {
             await CoverDownloadGate.shared.leave()
             AppLogger.network("⟐ cover request failed", error: error, context: ["url": String(urlString.prefix(300))])
+            if !isCancellation(error) { recordFailure(key: failureKey) }
             return nil
         }
         await CoverDownloadGate.shared.leave()
@@ -132,6 +174,7 @@ enum BookCoverLoader {
                 "⟐ cover request rejected",
                 context: ["url": String(urlString.prefix(300)), "status": http.statusCode]
             )
+            recordFailure(key: failureKey)
             return nil
         }
         // Sources with `coverDecodeJs` serve encrypted cover bytes; decode falls
@@ -142,8 +185,10 @@ enum BookCoverLoader {
                 "⟐ cover bytes are not an image",
                 context: ["url": String(urlString.prefix(300)), "bytes": effectiveData.count]
             )
+            recordFailure(key: failureKey)
             return nil
         }
+        clearFailure(key: failureKey)
         return FetchedNetworkCover(image: image, bytes: effectiveData)
     }
 

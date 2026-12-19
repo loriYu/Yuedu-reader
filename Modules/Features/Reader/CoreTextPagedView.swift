@@ -630,6 +630,11 @@ struct CoreTextPageEngineView: UIViewControllerRepresentable {
         private let pullDownBookmarkHaptic = UIImpactFeedbackGenerator(style: .medium)
         private weak var callbackEngineObject: AnyObject?
         private var callbackEngineIdentifier: ObjectIdentifier?
+        /// Last (page, position) published through `onPageChanged`. A repeated settle
+        /// reporting the same page and position is a layout-arrival echo, not a turn;
+        /// republishing it re-runs the host's progress/state refresh for nothing.
+        private var lastPublishedPage: Int?
+        private var lastPublishedPosition: CoreTextReadingPosition?
 
         var isPageTransitioning: Bool {
             sessionCoordinator?.isPageTransitioning ?? false
@@ -1330,6 +1335,8 @@ struct CoreTextPageEngineView: UIViewControllerRepresentable {
             callbackEngineObject = nil
             callbackEngineIdentifier = nil
             unresolvedChapters.removeAll()
+            lastPublishedPage = nil
+            lastPublishedPosition = nil
         }
 
         fileprivate func displayViewController(at index: Int) -> UIViewController {
@@ -1691,7 +1698,12 @@ struct CoreTextPageEngineView: UIViewControllerRepresentable {
                 }
 
                 if notify, didChange || position != nil {
-                    self.onPageChanged(page, position)
+                    let sameAsLast = lastPublishedPage == page && lastPublishedPosition == position
+                    if !sameAsLast {
+                        lastPublishedPage = page
+                        lastPublishedPosition = position
+                        self.onPageChanged(page, position)
+                    }
                 }
             }
         }
