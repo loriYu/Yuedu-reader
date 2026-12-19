@@ -222,7 +222,7 @@ private extension HTMLAttributedStringBuilder.ElementNode {
             let alt = (attributes["alttext"] ?? attributes["alt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             node = alt.isEmpty
                 ? .inline(tag: tag, children: mappedChildren, style: style)
-                : .inline(tag: tag, children: [.text(TextNode(text: alt))], style: style)
+                : .inline(tag: tag, children: [.text(alt)], style: style)
 
         case "audio", "video":
             if let media = mediaAttachment {
