@@ -73,6 +73,18 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             build 2>&1 | tee build.log
 
+      - name: Strip main binary
+        if: always()
+        run: |
+          APP=$(find build/Build/Products/*-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP" ]; then echo "APP 未生成，跳过 strip"; exit 0; fi
+          # xcodebuild build 动作会跳过主 app 的 Strip Linked Product 阶段，
+          # 符号表留在二进制里；这里手动 strip 本地符号（保留导出符号），
+          # 调试符号已由外置 dSYM 留存，崩溃符号化不受影响。
+          xcrun strip -D -S -no_atom_info "$APP/YueduReader"
+          echo "strip 后主二进制大小:"
+          ls -lh "$APP/YueduReader"
+
       - name: Package IPA
         if: always()
         run: |
