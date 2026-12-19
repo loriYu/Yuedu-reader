@@ -287,6 +287,7 @@ struct ReaderView: View {
     @State var aiGatherTask: Task<Void, Never>?
     @State var aiCitationError: String?
     @State var showDownloadOptions = false
+    @State var showExportOptions = false
     @State var showWorkDetail = false
     @State var workDetailSnapshot: WorkDetailRoute?
     @State var pendingDetailTOCTarget: ReaderTOCTarget?
@@ -2902,6 +2903,24 @@ struct ReaderView: View {
                             }
                         },
                         onClose: { showDownloadOptions = false }
+                    )
+                    .environmentObject(store)
+                }
+            }
+        }
+        .sheet(isPresented: $showExportOptions) {
+            if let b = book {
+                AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
+                    ReaderExportTXTView(
+                        book: b,
+                        onExport: { scope in
+                            let exporter = BookTXTExporter(fetcher: dependencies.chapterFetcher)
+                            return try await exporter.export(book: b, scope: scope, store: store)
+                        },
+                        onShare: { url in
+                            SystemShareSheet.present(fileURL: url)
+                        },
+                        onClose: { showExportOptions = false }
                     )
                     .environmentObject(store)
                 }

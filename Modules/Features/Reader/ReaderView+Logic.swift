@@ -613,9 +613,10 @@ extension ReaderView {
 
     func handleDownloadAction() {
         guard book?.isOnline == true else { return }
-        // All download interaction (range selection, progress, pause/resume, remove)
-        // now lives inside the download sheet — open it for every state.
-        showDownloadOptions = true
+        // The reader's secondary action now exports the book as a TXT file instead of
+        // managing the offline cache. The offline download sheet stays in the codebase
+        // but is no longer reached from this menu.
+        showExportOptions = true
     }
 
     func startOfflineDownload(startChapterIndex: Int, chapterCount: Int) {

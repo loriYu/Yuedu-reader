@@ -248,6 +248,8 @@ struct HomeView: View {
         DismissalSequencedPresentation<BookshelfImportPresentationRoute>()
     @State private var editingBook: ReadingBook? = nil
     @State private var bookToDelete: ReadingBook? = nil
+    /// Book whose ••• 匯出 TXT was tapped; drives the export sheet.
+    @State private var exportBook: ReadingBook? = nil
     /// 作品詳情 from a book's •••, the shelf's one item destination (iOS 17 guardrail 12,
     /// `Technotes/iOS17SearchWatchdogPostmortem.md`).
     @State private var shelfWork: WorkDetailRoute? = nil
@@ -639,6 +641,22 @@ struct HomeView: View {
                     BookshelfAddToGroupSheet(groups: store.groupBookCounts) { group in
                         addSelection(toGroup: group)
                     }
+                }
+            }
+            .sheet(item: $exportBook) { book in
+                AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
+                    ReaderExportTXTView(
+                        book: book,
+                        onExport: { scope in
+                            let exporter = BookTXTExporter(fetcher: appDependencies.chapterFetcher)
+                            return try await exporter.export(book: book, scope: scope, store: store)
+                        },
+                        onShare: { url in
+                            SystemShareSheet.present(fileURL: url)
+                        },
+                        onClose: { exportBook = nil }
+                    )
+                    .environmentObject(store)
                 }
             }
             .sheet(
@@ -1157,6 +1175,7 @@ struct HomeView: View {
                             onDelete: { bookToDelete = book },
                             onShowWork: { showWorkDetail(for: book) },
                             onTogglePin: { togglePin(book) },
+                            onExportTXT: { if book.isOnline { exportBook = book } },
                             swipeIsOffered: offersSwipe
                         )
                         .equatable()
@@ -1307,7 +1326,8 @@ struct HomeView: View {
                             onEdit: { editingBook = book },
                             onDelete: { bookToDelete = book },
                             onShowWork: { showWorkDetail(for: book) },
-                            onTogglePin: { togglePin(book) }
+                            onTogglePin: { togglePin(book) },
+                            onExportTXT: { if book.isOnline { exportBook = book } }
                         )
                         .equatable()
                     case .folder(let name, let books):
@@ -1896,6 +1916,8 @@ struct BookRow: View {
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17).
     var onTogglePin: (() -> Void)? = nil
+    /// Export the book as a TXT file; only online books offer it.
+    var onExportTXT: (() -> Void)? = nil
     /// The list gives the row its 左滑 (置頂, 刪除), and the system hands those to VoiceOver.
     /// When it does not (`BookshelfRowSwipe`), or the row is not in that list, the row offers
     /// them as its own actions.
@@ -1960,7 +1982,8 @@ struct BookRow: View {
                                 onEdit: onEdit,
                                 onDelete: onDelete,
                                 onShowWork: onShowWork,
-                                onTogglePin: onTogglePin
+                                onTogglePin: onTogglePin,
+                                onExportTXT: onExportTXT
                             )
                         }
                     }
@@ -2141,6 +2164,8 @@ struct BookGridCell: View {
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17): the grid has no swipe, so its ••• offers it.
     var onTogglePin: (() -> Void)? = nil
+    /// Export the book as a TXT file; only online books offer it.
+    var onExportTXT: (() -> Void)? = nil
     @State private var coverFrame = BookshelfCoverFrameBox()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2220,7 +2245,8 @@ struct BookGridCell: View {
                         onEdit: onEdit,
                         onDelete: onDelete,
                         onShowWork: onShowWork,
-                        onTogglePin: onTogglePin
+                        onTogglePin: onTogglePin,
+                        onExportTXT: onExportTXT
                     )
                     // 選取 takes the per-book menu away, as it does in the list. It keeps
                     // its room, so the shelf does not reflow on the way in and out.
@@ -2653,12 +2679,19 @@ private struct BookOverflowMenu: View {
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17).
     var onTogglePin: (() -> Void)? = nil
+    /// Export the book as a TXT file; only online books offer it.
+    var onExportTXT: (() -> Void)? = nil
 
     var body: some View {
         Menu {
             if let onShowWork {
                 Button { onShowWork() } label: {
                     Label(localized("作品詳情"), systemImage: "books.vertical")
+                }
+            }
+            if let onExportTXT {
+                Button { onExportTXT() } label: {
+                    Label(localized("匯出 TXT"), systemImage: "square.and.arrow.down")
                 }
             }
             if let onTogglePin {

@@ -346,8 +346,8 @@ extension ReaderView {
             actions.append(
                 ReaderSecondaryAction(
                     id: .download,
-                    icon: downloadButtonIcon,
-                    label: localized("下載"),
+                    icon: "square.and.arrow.down",
+                    label: localized("匯出 TXT"),
                     action: { handleDownloadAction() }
                 )
             )
