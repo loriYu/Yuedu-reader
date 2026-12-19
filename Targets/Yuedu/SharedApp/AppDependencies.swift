@@ -208,6 +208,11 @@ protocol ChapterFetching: Sendable {
 
     func cancelAll(for bookId: UUID) async
 
+    /// Cancels only the low-priority prefetch/background fetches for a book, preserving
+    /// immediate/jump requests. Used when the reader leaves the foreground without a
+    /// narration in progress, so a backgrounded reader stops reading ahead.
+    func cancelLowPriority(for bookId: UUID) async
+
     /// Clears a book's accumulated quarantine budget. See `ChapterFetchManager`.
     func resetFailureBudget(for bookId: UUID) async
 }
@@ -232,6 +237,9 @@ extension ChapterFetching {
     func cancelAll(for bookId: UUID, includingDownloads: Bool) async {
         await cancelAll(for: bookId)
     }
+
+    /// Preview/test fetchers keep no fetch queue, so there is nothing to drop.
+    func cancelLowPriority(for bookId: UUID) async {}
 
     /// Fetchers with no failure budget of their own have nothing to reset.
     func resetFailureBudget(for bookId: UUID) async {}
@@ -447,6 +455,10 @@ struct LiveChapterFetcher: ChapterFetching {
             for: bookId,
             includingDownloads: includingDownloads
         )
+    }
+
+    func cancelLowPriority(for bookId: UUID) async {
+        await chapterFetchManager.cancelLowPriority(for: bookId)
     }
 
     func resetFailureBudget(for bookId: UUID) async {

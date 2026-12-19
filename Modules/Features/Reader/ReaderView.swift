@@ -2505,6 +2505,12 @@ struct ReaderView: View {
                 // minutes as 26 page-turn anomalies.
                 if phase == .background {
                     cancelPendingRenderWorkUnlessNarrating()
+                    // With no narration in progress, drop the low-priority prefetch/background
+                    // fetches so a backgrounded reader stops reading ahead. While narrating the
+                    // ahead fetch stays — the narration may need the next chapter offscreen.
+                    if ttsCoordinator.playbackState == .stopped {
+                        Task { await dependencies.chapterFetcher.cancelLowPriority(for: bookId) }
+                    }
                 }
                 // Back from the background, the environment's light／dark is the device's
                 // again, and the device may have changed while the app was away.
