@@ -2153,8 +2153,9 @@ enum ReaderHTMLUtilities {
     /// 标题比对用宽松键：全角转半角、去标点/符号/空白、转小写，忽略全半角与标点差异。
     /// 仅用于"整段是否等于目录标题"的去重比对；门槛仍是整段匹配，不会把普通正文判为标题。
     static func looseTitleKey(_ text: String) -> String {
+        let display = text
         var scalars = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars {
+        for scalar in display.unicodeScalars {
             var value = scalar.value
             if value == 0x3000 {
                 value = 0x20
@@ -2162,8 +2163,9 @@ enum ReaderHTMLUtilities {
                 value -= 0xFEE0
             }
             guard let mapped = UnicodeScalar(value) else { continue }
+            let char = Character(mapped)
             if mapped.properties.isWhitespace || titleBidiControls.contains(value) { continue }
-            if mapped.properties.isPunctuation || mapped.properties.isSymbol { continue }
+            if char.isPunctuation || char.isSymbol { continue }
             scalars.append(mapped)
         }
         return String(scalars).lowercased()
