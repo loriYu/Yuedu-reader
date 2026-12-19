@@ -149,6 +149,12 @@ struct SettingsView: View {
                             action: { showReplaceRules = true }
                         )
 
+                        Toggle(isOn: $gs.readerStripDuplicateTitle) {
+                            Label(localized("去除重複標題"), systemImage: "doc.text")
+                                .foregroundColor(DSColor.textPrimary)
+                                .labelStyle(IconConsistentLabelStyle())
+                        }
+
                         // FB-139: pushed, not a sheet like 替換規則 — its file importer needs a
                         // first-level presenter on iOS 17.
                         NavigationLink {
