@@ -169,7 +169,7 @@ enum OnlineChapterTitleDeduplicator {
     }
 
     private static func normalizedTitleKey(_ text: String) -> String {
-        String(text.filter { !$0.isWhitespace })
+        ReaderHTMLUtilities.looseTitleKey(text)
     }
 
     private static func plainText(of nodes: [RenderableNode]) -> String {

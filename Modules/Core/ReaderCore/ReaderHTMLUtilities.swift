@@ -505,6 +505,8 @@ enum ReaderHTMLUtilities {
         let stripped = all.count - kept.count
         if stripped > 0 {
             AppLogger.render("⟐ title.dedup hit plainText stripped=\(stripped) title=«\(title.prefix(12))»")
+        } else if let first = all.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            AppLogger.render("⟐ title.dedup miss plainText title=«\(title.prefix(12))» first=«\(first.prefix(20))»")
         }
         return kept
     }
@@ -2148,8 +2150,27 @@ enum ReaderHTMLUtilities {
         return result
     }
 
+    /// 标题比对用宽松键：全角转半角、去标点/符号/空白、转小写，忽略全半角与标点差异。
+    /// 仅用于"整段是否等于目录标题"的去重比对；门槛仍是整段匹配，不会把普通正文判为标题。
+    static func looseTitleKey(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            var value = scalar.value
+            if value == 0x3000 {
+                value = 0x20
+            } else if value >= 0xFF01 && value <= 0xFF5E {
+                value -= 0xFEE0
+            }
+            guard let mapped = UnicodeScalar(value) else { continue }
+            if mapped.properties.isWhitespace || titleBidiControls.contains(value) { continue }
+            if mapped.properties.isPunctuation || mapped.properties.isSymbol { continue }
+            scalars.append(mapped)
+        }
+        return String(scalars).lowercased()
+    }
+
     private static func normalizedTitleKey(_ text: String) -> String {
-        compactTitle(text).lowercased()
+        looseTitleKey(text)
     }
 
     /// A title's display text with every whitespace character removed — what decides whether
