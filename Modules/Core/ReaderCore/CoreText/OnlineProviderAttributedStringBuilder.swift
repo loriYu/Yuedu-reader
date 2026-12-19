@@ -26,7 +26,11 @@ enum OnlineChapterTitleDeduplicator {
         guard !titleKey.isEmpty,
               let stripped = strippingFirstTitle(in: nodes, matching: titleKey, depth: 0)
         else {
-            AppLogger.render("⟐ title.dedup miss title=«\(chapterTitle.prefix(12))»")
+            let firstNonEmpty = nodes.lazy.compactMap { node in
+                let t = plainText(of: [node]).trimmingCharacters(in: .whitespacesAndNewlines)
+                return t.isEmpty ? nil : t
+            }.first ?? ""
+            AppLogger.render("⟐ title.dedup miss title=«\(chapterTitle.prefix(12))» first=«\(firstNonEmpty.prefix(20))»")
             return Result(bodyNodes: nodes, titleAccessories: [])
         }
         AppLogger.render("⟐ title.dedup hit title=«\(chapterTitle.prefix(12))»")

@@ -493,7 +493,8 @@ enum ReaderHTMLUtilities {
         let titleKey = normalizedTitleKey(title)
         guard !titleKey.isEmpty else { return paragraphs(fromPlainText: text) }
 
-        return paragraphs(fromPlainText: text).enumerated().compactMap { index, paragraph in
+        let all = paragraphs(fromPlainText: text)
+        let kept = all.enumerated().compactMap { index, paragraph in
             guard index < 6,
                   normalizedTitleKey(paragraph) == titleKey
             else {
@@ -501,6 +502,11 @@ enum ReaderHTMLUtilities {
             }
             return nil
         }
+        let stripped = all.count - kept.count
+        if stripped > 0 {
+            AppLogger.render("⟐ title.dedup hit plainText stripped=\(stripped) title=«\(title.prefix(12))»")
+        }
+        return kept
     }
 
     /// 剥除开头与章节标题重复的标题段落（前 6 段内，去空白归一化后比对）。

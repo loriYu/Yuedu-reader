@@ -155,6 +155,15 @@ struct SettingsView: View {
                                 .labelStyle(IconConsistentLabelStyle())
                         }
 
+                        NavigationLink {
+                            DiagnosticsView()
+                        } label: {
+                            Label(localized("診斷紀錄"), systemImage: "ladybug")
+                                .foregroundColor(DSColor.textPrimary)
+                                .labelStyle(IconConsistentLabelStyle())
+                        }
+                        .accessibilityIdentifier("settings_diagnostics")
+
                         // FB-139: pushed, not a sheet like 替換規則 — its file importer needs a
                         // first-level presenter on iOS 17.
                         NavigationLink {
