@@ -88,9 +88,9 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     private(set) var gapTrace = TTSParagraphGapTrace(engine: "http")
     private var boundaryNext = "cached"
 
-    // Keep at least three segments ready, and enough lookahead to use the selected
+    // Keep at least five segments ready, and enough lookahead to use the selected
     // concurrency after the current audio starts playing.
-    private var preloadWindow: Int { max(3, maxConcurrentDownloads) }
+    private var preloadWindow: Int { max(5, maxConcurrentDownloads + 2) }
     private var maxConcurrentDownloads = 2
     private let maxDownloadRetries = 2
     // Read by paragraph. Larger than before so a normal paragraph is one continuous

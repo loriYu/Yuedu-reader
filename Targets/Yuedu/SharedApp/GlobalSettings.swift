@@ -2784,7 +2784,7 @@ class GlobalSettings {
         importedTTSSources = Self.loadImportedTTSSources()
         ttsUseSystemVoice = UserDefaults.standard.bool(forKey: "yd_tts_use_system_voice")
         ttsPreSynthesisConcurrency = min(8, max(1,
-            (UserDefaults.standard.object(forKey: Self.ttsPreSynthesisConcurrencyKey) as? Int) ?? 2
+            (UserDefaults.standard.object(forKey: Self.ttsPreSynthesisConcurrencyKey) as? Int) ?? 3
         ))
         ttsKeepsScreenAwake = UserDefaults.standard.bool(forKey: Self.ttsKeepsScreenAwakeKey)
         ttsSystemVoiceIdentifiers =
