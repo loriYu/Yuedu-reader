@@ -92,6 +92,22 @@ jobs:
           path: Yuedu-unsigned.ipa
           retention-days: 30
 
+      - name: Collect dSYM
+        if: always()
+        run: |
+          mkdir -p dsym
+          cp -R build/Build/Products/*-iphoneos/*.dSYM dsym/ 2>/dev/null || true
+          echo "dSYM 清单:"
+          ls -1 dsym
+
+      - name: Upload dSYM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yuedu-unsigned-dsym
+          path: dsym
+          retention-days: 30
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
