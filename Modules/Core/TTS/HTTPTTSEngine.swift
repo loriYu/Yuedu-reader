@@ -50,6 +50,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     private struct DownloadTask {
         let id: UUID
         let task: Task<Void, Never>
+        let startedAt: Date
     }
     private var activeTasks: [Int: DownloadTask] = [:]
     /// A failed speculative request is retried only when playback actually needs it.
@@ -105,12 +106,13 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     private var preloadWindow: Int { max(5, maxConcurrentDownloads + 2) }
     private var maxConcurrentDownloads = 2
     private let maxDownloadRetries = 2
-    // Read by paragraph. Larger than before so a normal paragraph is one continuous
-    // request instead of being chopped at every sentence; still bounded to keep each
-    // cloud-TTS request (and its first-audio latency) reasonable.
-    private let targetChunkLength = 300
+    // Read by paragraph. Bounded so a single cloud-TTS request stays short: a 300-char
+    // segment synthesized into a 30–50s clip, whose download lag is what leaves a gap
+    // when the next segment has not arrived. Shorter clips download faster and shrink
+    // the stall window, at the cost of one request per chunk.
+    private let targetChunkLength = 200
 
-    /// 段间停顿（秒）。MiMo 等 HTTP 语音按 300 字切块并「无缝排队」，导致上一段刚读完
+    /// 段间停顿（秒）。MiMo 等 HTTP 语音按固定字数切块并「无缝排队」，导致上一段刚读完
     /// 下一段立刻接上；系统语音在标点处自带停顿，这里只补块与块之间的静默。
     private let paragraphGapSeconds: TimeInterval = 0.35
 
@@ -670,7 +672,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             }
         }
 
-        activeTasks[index] = DownloadTask(id: requestID, task: task)
+        activeTasks[index] = DownloadTask(id: requestID, task: task, startedAt: Date())
     }
 
     private func fetchAudioDataWithRetry(
@@ -695,19 +697,51 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
                 throw error
             } catch {
                 lastError = error
-                // Only transient transport failures can recover by sending the same text
-                // again. Invalid credentials, source scripts and undecodable payloads need
-                // correction, not repeated requests followed by an omitted paragraph.
-                guard let networkError = error as? URLError,
-                      [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(networkError.code),
-                      attempt < maxDownloadRetries else { break }
-                ttsLog("[TTS][HTTPEngine] provider retry index=\(index) attempt=\(attempt + 1)/\(maxDownloadRetries) error=\(error.localizedDescription)")
-                // Bounded backoff for the transport failures above, not a state-settling
-                // delay. Remove if the provider takes ownership of transport retries.
-                try await Task.sleep(nanoseconds: 700_000_000)
+                // Only transient failures recover by sending the same text again. Invalid
+                // credentials, source scripts, endpoint problems and 4xx business errors
+                // need correction, not repeated requests followed by an omitted paragraph.
+                guard Self.isTransientRetryable(error), attempt < maxDownloadRetries else { break }
+                ttsDiag("[TTS][HTTPEngine] provider retry", context: [
+                    "index": index,
+                    "attempt": attempt + 1,
+                    "max": maxDownloadRetries,
+                    "error": error.localizedDescription
+                ], level: .warning)
+                // Bounded, growing backoff for the transient failures above.
+                try await Task.sleep(nanoseconds: 700_000_000 * UInt64(attempt + 1))
             }
         }
         throw lastError ?? TTSAudioProviderError.emptyData
+    }
+
+    /// 可靠重发同一文本恢复的瞬时失败：网络抖动、偶发空返回/解析截断、429 与 5xx。
+    /// 鉴权、端点、JS 模板与 4xx 业务错误重发不会修好，直接抛出。
+    nonisolated static func isTransientRetryable(_ error: Error) -> Bool {
+        if let urlError = error as? URLError {
+            return [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(urlError.code)
+        }
+        if let cloud = error as? CloudTTSError {
+            switch cloud {
+            case .emptyAudio, .invalidResponse, .rateLimited:
+                return true
+            case let .serviceStatus(status, _):
+                return (500...599).contains(status)
+            case .missingKey, .invalidEndpoint, .unauthorized:
+                return false
+            }
+        }
+        if let providerError = error as? TTSAudioProviderError {
+            switch providerError {
+            case .emptyData, .unrecognisedAudioPayload, .responsePostProcessingFailed:
+                return true
+            case let .badStatus(status, _):
+                return (500...599).contains(status)
+            case .emptyTemplate, .invalidURL, .jsTemplateProducedNothing,
+                 .jsResultNotRequestable:
+                return false
+            }
+        }
+        return false
     }
 
     private func handleDownloadedData(
@@ -721,12 +755,21 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             ttsLog("[TTS][HTTPEngine] provider result ignored stale token index=\(index)")
             return
         }
+        let startedAt = activeTasks[index]?.startedAt ?? Date()
         activeTasks[index] = nil
 
         let isPendingPlayback = pendingPlaybackIndex == index && currentIndex == index
         audioCache[index] = data
         failedPreloads.remove(index)
-        ttsLog("[TTS][HTTPEngine] provider result success index=\(index) bytes=\(data.count)")
+        let downloadMs = Int(Date().timeIntervalSince(startedAt) * 1000)
+        ttsDiag("[TTS][HTTPEngine] provider result success", context: [
+            "index": index,
+            "bytes": data.count,
+            "textCount": segments.indices.contains(index) ? segments[index].text.count : 0,
+            "downloadMs": downloadMs,
+            "cached": audioCache.count,
+            "active": activeTasks.count
+        ])
 
         if (priority == .current || isPendingPlayback),
            currentIndex == index,
@@ -1124,21 +1167,42 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         silence.stop()
     }
 
+    // MARK: - Diagnostics snapshot
+
+    /// 后台/诊断快照：缓存段数、在途任务、失败段、等待状态、音频会话激活。
+    /// 供前后台切换与后台任务过期时落盘，定位后台卡在下载、章等待还是会话被停。
+    func diagnosticsSnapshot() -> [String: Any] {
+        [
+            "isPlaying": isPlaying,
+            "isPaused": isPaused,
+            "waitingNext": isWaitingForNextUnit,
+            "index": currentIndex,
+            "total": segments.count,
+            "cached": audioCache.count,
+            "nextCached": nextCache.count,
+            "active": activeTasks.count,
+            "nextActive": nextActiveTasks.count,
+            "failed": failedPreloads.count,
+            "pending": pendingPlaybackIndex ?? -1,
+            "sessionActive": AVAudioSession.sharedInstance().isActive
+        ]
+    }
+
     // MARK: - Background task
 
     private func beginBackgroundTask() {
         guard backgroundTask == .invalid else { return }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "HTTP TTS Playback") { [weak self] in
-            ttsLog("[TTS][HTTPEngine] background task expired")
+            ttsDiag("[TTS][HTTPEngine] background task expired", context: self?.diagnosticsSnapshot() ?? [:], level: .warning)
             self?.endBackgroundTask()
         }
-        ttsLog("[TTS][HTTPEngine] background task started id=\(backgroundTask.rawValue)")
+        ttsDiag("[TTS][HTTPEngine] background task started", context: diagnosticsSnapshot())
     }
 
     private func endBackgroundTask() {
         guard backgroundTask != .invalid else { return }
         UIApplication.shared.endBackgroundTask(backgroundTask)
-        ttsLog("[TTS][HTTPEngine] background task ended id=\(backgroundTask.rawValue)")
+        ttsDiag("[TTS][HTTPEngine] background task ended", context: diagnosticsSnapshot())
         backgroundTask = .invalid
     }
 

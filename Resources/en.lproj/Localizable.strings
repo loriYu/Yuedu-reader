@@ -4682,3 +4682,14 @@
 "ReadingStyle.en.paperback" = "Paperback";
 "ReadingStyle.en.modern" = "Modern";
 "ReadingStyle.Remove" = "Remove Style";
+
+"匯出 TXT" = "Export TXT";
+"匯出範圍" = "Export Range";
+"整本匯出" = "Whole Book";
+"僅已下載章節" = "Downloaded Only";
+"已匯出 %d 章" = "Exported %d Chapters";
+"略過 %d 章（空白或未下載）" = "Skipped %d Chapters (empty or not downloaded)";
+"匯出中…" = "Exporting…";
+"儲存到檔案" = "Save to Files";
+"分享…" = "Share…";
+"匯出失敗，請稍後再試" = "Couldn't Export, please try again later";

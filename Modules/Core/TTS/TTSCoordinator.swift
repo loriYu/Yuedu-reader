@@ -646,6 +646,22 @@ final class TTSCoordinator: ObservableObject {
         ) ? httpEngine : systemEngine
     }
 
+    /// 后台/诊断快照：落盘引擎状态、缓存段数、在途任务与音频会话激活，
+    /// 供前后台切换时排查后台停顿卡在下载、章等待还是会话被停。
+    func diagSnapshot(reason: String) {
+        let engineKey = currentEngine === systemEngine ? "system" : "http"
+        var snap: [String: Any] = [
+            "reason": reason,
+            "engine": engineKey,
+            "coordinatorPlaying": isPlaying,
+            "playbackState": String(describing: playbackState)
+        ]
+        if currentEngine === httpEngine {
+            snap.merge(httpEngine.diagnosticsSnapshot()) { _, new in new }
+        }
+        ttsDiag("[TTS][Coordinator] diag snapshot", context: snap)
+    }
+
     private var sleepTimer: Timer?
     private var audioSessionActive = false
     private var nowPlayingBookTitle = ""

@@ -93,7 +93,7 @@ struct BookProgressWidgetView: View {
                     Image(systemName: "books.vertical.fill")
                         .font(.system(size: 28))
                         .foregroundColor(.secondary)
-                    Text("尚無閱讀記錄")
+                    Text(localized("尚無閱讀記錄"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

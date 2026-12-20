@@ -2504,6 +2504,7 @@ struct ReaderView: View {
                 // generation bumps coming from this path, four of them inside the same four
                 // minutes as 26 page-turn anomalies.
                 if phase == .background {
+                    ttsCoordinator.diagSnapshot(reason: "background")
                     cancelPendingRenderWorkUnlessNarrating()
                     // With no narration in progress, drop the low-priority prefetch/background
                     // fetches so a backgrounded reader stops reading ahead. While narrating the
@@ -2527,6 +2528,7 @@ struct ReaderView: View {
                     handleReaderWindowObstructions(obstructions)
                 }
                 if phase == .active {
+                    ttsCoordinator.diagSnapshot(reason: "foreground")
                     restoreReaderDisplayStateAfterResume()
                     beginReadingStatsSession()
                 }
