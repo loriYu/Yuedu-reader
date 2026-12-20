@@ -236,6 +236,8 @@ struct TXTLazyAttributedStringBuilder: AttributedStringBuilding {
         // 繁簡轉換 runs before replace rules, as in legado's ContentProcessor: a rule made from
         // a selection holds the characters the reader saw, which are the converted ones.
         result = result.converted(to: conversion)
+        // 中文语境的半角问号/叹号全角化，避免按西文窄字宽压住前字。
+        result = TXTChapterParser.normalizeHalfWidthPunctuation(result)
 
         let globalRules = applyingReplaceRules ? ReplaceRuleStore.rules(for: "") : []
         if !globalRules.isEmpty {

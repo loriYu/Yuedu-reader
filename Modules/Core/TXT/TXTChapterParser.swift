@@ -354,6 +354,32 @@ enum TXTChapterParser {
         mappedTextFile.string(in: byteRange)
     }
 
+    /// 把中文语境里的半角问号/叹号全角化。半角 `?` `!` 在 CJK 字体下按西文窄字宽排，
+    /// 会压到前一个字上；相邻都是拉丁字母/数字时保留半角，避免误伤英文句。
+    static func normalizeHalfWidthPunctuation(_ text: String) -> String {
+        func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+            switch scalar.value {
+            case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0x3040...0x30FF, 0xAC00...0xD7AF,
+                 0x3000...0x303F, 0xFF00...0xFFEF:
+                return true
+            default:
+                return false
+            }
+        }
+        var chars = Array(text)
+        for i in chars.indices {
+            let ch = chars[i]
+            guard ch == "?" || ch == "!" else { continue }
+            let prev = chars[..<i].reversed().first(where: { !$0.isWhitespace })
+            let next = chars[(i + 1)...].first(where: { !$0.isWhitespace })
+            let prevCJK = prev?.unicodeScalars.first.map(isCJK) ?? false
+            let nextCJK = next?.unicodeScalars.first.map(isCJK) ?? false
+            guard prevCJK || nextCJK else { continue }
+            chars[i] = ch == "?" ? "？" : "！"
+        }
+        return String(chars)
+    }
+
     static func paragraphsForChapterContent(_ text: String) -> [String] {
         splitIntoParagraphs(text)
     }
