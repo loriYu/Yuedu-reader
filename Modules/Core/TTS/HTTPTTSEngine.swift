@@ -89,6 +89,11 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     /// Playback offset (seconds into the current chunk) captured at `pause`, so a resume that
     /// has to reload cached bytes can seek back instead of replaying the whole sentence.
     private var resumePlaybackTime: TimeInterval = 0
+    /// Current-chunk position captured right after an interruption rebuild. The health check
+    /// compares against it: a graph that resumed but never advanced means the old graph is stale.
+    private var resumeAnchorTime: TimeInterval = 0
+    /// True while the post-interruption health check is still pending, so it is scheduled once.
+    private var resumeCheckPending = false
 
     /// Keeps the audio session emitting samples during the gap between one chunk finishing
     /// and the next being downloaded/ready, and across a chapter-boundary wait. Without it
@@ -407,6 +412,85 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         let resumeAt = audioPlayer?.currentTime ?? resumePlaybackTime
         ttsLog("[TTS][HTTPEngine] recovering after media-services reset index=\(currentIndex) offset=\(resumeAt)")
         resumeCachedChunk(data, at: currentIndex, from: resumeAt, token: playbackToken)
+    }
+
+    /// Audio interruption (another app / route change took the session) ended. Rebuild the
+    /// current chunk from cache instead of reusing the pre-interruption graph, which the
+    /// interruption may have left stale. On the device the old path left the queue stuck on
+    /// one chunk for minutes: the player showed "playing", but no audio played and no
+    /// chunk-ended callback fired, so nothing advanced to the next segment.
+    func resumeAfterInterruption() {
+        ttsLog("[TTS][HTTPEngine] resume after interruption index=\(currentIndex) waiting=\(isWaitingForNextUnit) cached=\(audioCache.count)")
+        beginBackgroundTask()
+        isPaused = false
+        isPlaying = true
+
+        if isWaitingForNextUnit {
+            if let unit = pendingUnit {
+                pendingUnit = nil
+                isWaitingForNextUnit = false
+                speak(text: unit.text, title: "", rate: lastRate,
+                      pronunciationHints: unit.pronunciationHints,
+                      speakerAttributions: unit.speakerAttributions)
+                return
+            }
+            startSilence()
+            return
+        }
+
+        let resumeAt = resumePlaybackTime
+        resumePlaybackTime = 0
+        if let data = audioCache[currentIndex] {
+            resumeCachedChunk(data, at: currentIndex, from: resumeAt, token: playbackToken)
+        } else {
+            playChunk(at: currentIndex, token: playbackToken)
+        }
+        startPreloading(token: playbackToken)
+        scheduleResumeHealthCheck()
+    }
+
+    /// A few seconds after an interruption rebuild, confirm the graph actually advanced. If it
+    /// resumed but the current chunk did not move (stale/stopped engine), rebuild the chunk once
+    /// more instead of leaving the queue silent on it.
+    private func scheduleResumeHealthCheck() {
+        guard !resumeCheckPending else { return }
+        resumeCheckPending = true
+        resumeAnchorTime = audioPlayer?.currentTime ?? 0
+        let token = playbackToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+            guard let self, token == self.playbackToken else { return }
+            self.resumeCheckPending = false
+            self.checkResumeHealth(token: token)
+        }
+    }
+
+    private func checkResumeHealth(token: UUID) {
+        guard isPlaying, !isPaused, token == playbackToken else { return }
+        guard let player = audioPlayer else {
+            ttsDiag("[TTS][HTTPEngine] resume health: missing player, rebuilding",
+                    context: diagnosticsSnapshot(), level: .warning)
+            playChunk(at: currentIndex, token: token)
+            return
+        }
+        let now = player.currentTime
+        let engineRunning = player.engine.isRunning
+        let advanced = now - resumeAnchorTime
+        if !engineRunning || advanced < 0.05 {
+            var snap = diagnosticsSnapshot()
+            snap["engineRunning"] = engineRunning
+            snap["anchor"] = resumeAnchorTime
+            snap["now"] = now
+            snap["advanced"] = advanced
+            ttsDiag("[TTS][HTTPEngine] resume health: stalled, rebuilding",
+                    context: snap, level: .warning)
+            audioPlayer?.clear()
+            audioPlayer = nil
+            loadedPlayerIndex = nil
+            playChunk(at: currentIndex, token: token)
+        } else {
+            ttsDiag("[TTS][HTTPEngine] resume health: ok advanced=\(advanced)",
+                    context: ["index": currentIndex])
+        }
     }
 
     func stop() {

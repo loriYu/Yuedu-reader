@@ -141,6 +141,9 @@ protocol TTSPlayable: AnyObject {
     func configureAudioSessionOwnership(_ enabled: Bool)
     /// Rebuild playback after iOS reports that the media services were reset.
     func recoverAfterAudioSessionReset()
+    /// Rebuild playback after an audio interruption took the session away (another app,
+    /// a route change). Unlike `resume()`, this does not reuse a possibly stale audio graph.
+    func resumeAfterInterruption()
     func pause()
     func resume()
     func stop()
@@ -160,5 +163,10 @@ extension TTSPlayable {
 
     func preloadNextUnit(_ unit: TTSNarrationUnit) {
         // No preload buffer: ignore the hint.
+    }
+
+    func resumeAfterInterruption() {
+        // Engines without a reusable graph rebuild path fall back to the ordinary resume.
+        resume()
     }
 }

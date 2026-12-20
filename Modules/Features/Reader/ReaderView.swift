@@ -2505,6 +2505,9 @@ struct ReaderView: View {
                 // minutes as 26 page-turn anomalies.
                 if phase == .background {
                     ttsCoordinator.diagSnapshot(reason: "background")
+                    // Flush now: the process may be suspended right after this phase change, so a
+                    // buffered snapshot left for the next drain would never reach disk.
+                    DiagnosticLog.shared.flush()
                     cancelPendingRenderWorkUnlessNarrating()
                     // With no narration in progress, drop the low-priority prefetch/background
                     // fetches so a backgrounded reader stops reading ahead. While narrating the

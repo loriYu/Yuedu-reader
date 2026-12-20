@@ -1283,10 +1283,13 @@ final class TTSCoordinator: ObservableObject {
             shouldResumeAfterInterruption = isPlaying
             ttsLog("[TTS][Coordinator] audio interruption began shouldResume=\(shouldResumeAfterInterruption)")
             // A call, Siri, or another app taking the session. This is the innocent explanation
-            // for "it went quiet", and its absence rules the explanation out.
-            if isPlaying {
-                AppLogger.info("[TTS] 音訊被其他 App 中斷", level: .notice)
-            }
+            // for "it went quiet", and its absence rules the explanation out. iOS does not expose
+            // which app took the session, so the log records the session state instead.
+            AppLogger.info("[TTS] 音訊被其他 App 中斷",
+                           context: ["shouldResume": shouldResumeAfterInterruption,
+                                     "playing": isPlaying,
+                                     "sessionActive": audioSessionActive],
+                           level: .notice)
             if isPlaying {
                 pause()
             }
@@ -1306,7 +1309,22 @@ final class TTSCoordinator: ObservableObject {
                 AppLogger.error("[TTS] 中斷結束後無法重新啟用音訊工作階段", level: .warning)
                 return
             }
-            resume()
+            currentEngine.configureAudioSessionOwnership(true)
+            errorMessage = nil
+            currentEngine.resumeAfterInterruption()
+            isPlaying = currentEngine.isPlaying
+            playbackState = isPlaying ? .playing : .paused
+            updateScreenAwakePreference()
+            if nowPlayingStartedAt == nil {
+                nowPlayingStartedAt = Date()
+            }
+            updateNowPlaying()
+            publishFloatingPlayerState()
+            ttsDiag("[TTS][Coordinator] interruption ended, resumed",
+                    context: ["options": options.rawValue,
+                              "engine": currentEngine === systemEngine ? "system" : "http",
+                              "playing": isPlaying],
+                    level: .notice)
         @unknown default:
             ttsLog("[TTS][Coordinator] audio interruption unknown type=\(type.rawValue)")
         }
