@@ -320,7 +320,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
                 self.nextActiveTasks[index] = nil
             }
         }
-        nextActiveTasks[index] = DownloadTask(id: requestID, task: task)
+        nextActiveTasks[index] = DownloadTask(id: requestID, task: task, startedAt: Date())
     }
 
     private func storeNextDownload(_ data: Data, index: Int, requestID: UUID) {
@@ -1183,8 +1183,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             "active": activeTasks.count,
             "nextActive": nextActiveTasks.count,
             "failed": failedPreloads.count,
-            "pending": pendingPlaybackIndex ?? -1,
-            "sessionActive": AVAudioSession.sharedInstance().isActive
+            "pending": pendingPlaybackIndex ?? -1
         ]
     }
 

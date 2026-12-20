@@ -654,6 +654,7 @@ final class TTSCoordinator: ObservableObject {
             "reason": reason,
             "engine": engineKey,
             "coordinatorPlaying": isPlaying,
+            "audioSessionActive": audioSessionActive,
             "playbackState": String(describing: playbackState)
         ]
         if currentEngine === httpEngine {
