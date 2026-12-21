@@ -614,6 +614,10 @@ class GlobalSettings {
     /// rectangle" is a lozenge and the artwork loses its corners entirely.
     nonisolated static let bookshelfCoverCornerRadiusRange: ClosedRange<Double> = 0...24
     static let defaultBookshelfCoverCornerRadius: Double = 8
+    /// Corner radius applied to the bookshelf card's own background outline.
+    /// Separate from the cover artwork's radius (`bookshelfCoverCornerRadius`).
+    nonisolated static let bookshelfCardCornerRadiusRange: ClosedRange<Double> = 0...24
+    static let defaultBookshelfCardCornerRadius: Double = 8
     /// "默認" (classic) — the app's original look; also the fallback when a
     /// selected Pro theme becomes unavailable (entitlement lapse / deletion).
     nonisolated static let defaultAppearanceThemeID = AppearanceThemePreset.classicID
@@ -641,6 +645,10 @@ class GlobalSettings {
     nonisolated static let customAppearanceThemesKey = "yd_custom_appearance_themes"
     private static let appearancePageBackgroundsKey = "yd_appearance_page_backgrounds"
     private static let appearanceCardBackgroundKey = "yd_appearance_card_background"
+    /// User-authored card background that overrides the theme's own card artwork.
+    /// Persisted on its own so switching themes never wipes it.
+    private static let customCardBackgroundKey = "yd_custom_card_background"
+    private static let bookshelfCardCornerRadiusKey = "yd_bookshelf_card_corner_radius"
     private static let globalFontPostScriptKey = "yd_global_font_postscript"
     private static let commentBubbleFollowsSourceSVGKey = "yd_comment_bubble_follows_source_svg"
     private static let commentBubblePresetModeKey = "yd_comment_bubble_preset_mode"
@@ -1535,6 +1543,30 @@ class GlobalSettings {
             UserDefaults.standard.set(data, forKey: Self.appearanceCardBackgroundKey)
         }
     }
+    /// User-authored card artwork that overrides the theme's own cardBackground.
+    /// Kept off the theme extras, so a theme switch never clears it.
+    var customCardBackground: AppearanceCardBackground? {
+        didSet {
+            guard let customCardBackground,
+                  let data = try? JSONEncoder().encode(customCardBackground) else {
+                UserDefaults.standard.removeObject(forKey: Self.customCardBackgroundKey)
+                return
+            }
+            UserDefaults.standard.set(data, forKey: Self.customCardBackgroundKey)
+        }
+    }
+    /// Corner radius of the bookshelf card's own outline. Separate from the cover
+    /// artwork's radius (`bookshelfCoverCornerRadius`).
+    var bookshelfCardCornerRadius: Double {
+        didSet {
+            let clamped = Self.clampedBookshelfCardCornerRadius(bookshelfCardCornerRadius)
+            if bookshelfCardCornerRadius != clamped {
+                bookshelfCardCornerRadius = clamped
+            } else {
+                UserDefaults.standard.set(clamped, forKey: Self.bookshelfCardCornerRadiusKey)
+            }
+        }
+    }
     var appearanceUsesSeparateDarkTheme: Bool {
         didSet {
             UserDefaults.standard.set(appearanceUsesSeparateDarkTheme, forKey: Self.appearanceSeparateDarkThemeKey)
@@ -2010,6 +2042,10 @@ class GlobalSettings {
 
     nonisolated static func clampedBookshelfCoverCornerRadius(_ value: Double) -> Double {
         min(max(value, bookshelfCoverCornerRadiusRange.lowerBound), bookshelfCoverCornerRadiusRange.upperBound)
+    }
+
+    nonisolated static func clampedBookshelfCardCornerRadius(_ value: Double) -> Double {
+        min(max(value, bookshelfCardCornerRadiusRange.lowerBound), bookshelfCardCornerRadiusRange.upperBound)
     }
 
     func defaultCoverFileNames(for scheme: DefaultCoverScheme) -> [String] {
@@ -2724,6 +2760,13 @@ class GlobalSettings {
         appearanceCardBackground = UserDefaults.standard
             .data(forKey: Self.appearanceCardBackgroundKey)
             .flatMap { try? JSONDecoder().decode(AppearanceCardBackground.self, from: $0) }
+        customCardBackground = UserDefaults.standard
+            .data(forKey: Self.customCardBackgroundKey)
+            .flatMap { try? JSONDecoder().decode(AppearanceCardBackground.self, from: $0) }
+        bookshelfCardCornerRadius = Self.clampedBookshelfCardCornerRadius(
+            (UserDefaults.standard.object(forKey: Self.bookshelfCardCornerRadiusKey) as? Double)
+            ?? Self.defaultBookshelfCardCornerRadius
+        )
         appearanceFollowsSystem =
             (UserDefaults.standard.object(forKey: Self.appearanceFollowsSystemKey) as? Bool)
             ?? Self.defaultAppearanceFollowsSystem
@@ -3629,6 +3672,7 @@ class GlobalSettings {
 
     private func isCardBackgroundFileReferenced(_ fileName: String) -> Bool {
         if appearanceCardBackground?.imageFileNames.contains(fileName) == true { return true }
+        if customCardBackground?.imageFileNames.contains(fileName) == true { return true }
         return appearanceExtrasFileReferences.contains {
             $0.cardBackground?.imageFileNames.contains(fileName) ?? false
         }
@@ -3780,6 +3824,42 @@ class GlobalSettings {
         appearance colorScheme: ColorScheme
     ) {
         replacePageBackgroundImage(fileName: nil, scope: scope, colorScheme: colorScheme)
+    }
+
+    // MARK: - Custom card background
+
+    @discardableResult
+    func importCustomCardBackgroundImage(from url: URL) throws -> String {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        let fileName = try AppearanceCardBackgroundImageStore.shared.importImage(data: data)
+        replaceCustomCardBackgroundImage(fileName: fileName)
+        return fileName
+    }
+
+    @discardableResult
+    func importCustomCardBackgroundImage(data: Data) throws -> String {
+        let fileName = try AppearanceCardBackgroundImageStore.shared.importImage(data: data)
+        replaceCustomCardBackgroundImage(fileName: fileName)
+        return fileName
+    }
+
+    func clearCustomCardBackgroundImage() {
+        replaceCustomCardBackgroundImage(fileName: nil)
+    }
+
+    /// Base version keeps one artwork and one fill/border pair for both appearances.
+    /// The light and dark layers are written together; a layer that ends up empty
+    /// drops the whole custom background back to the theme's plain surface.
+    private func replaceCustomCardBackgroundImage(fileName: String?) {
+        var card = customCardBackground ?? AppearanceCardBackground()
+        var light = card.light
+        var dark = card.dark
+        light.imageFileName = fileName
+        dark.imageFileName = fileName
+        card = AppearanceCardBackground(isEnabled: true, light: light, dark: dark)
+        customCardBackground = card.isEmpty ? nil : card
     }
 
     private func replacePageBackgroundImage(

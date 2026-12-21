@@ -4695,3 +4695,12 @@
 "儲存到檔案" = "Save to Files";
 "分享…" = "Share…";
 "匯出失敗，請稍後再試" = "Couldn't Export, please try again later";
+"移除卡片背景圖" = "Remove card background";
+"填充色" = "Fill color";
+"填充透明度" = "Fill opacity";
+"邊框透明度" = "Border opacity";
+"卡片圓角" = "Card corner radius";
+"書架卡片背景預覽" = "Bookshelf card preview";
+"書名樣例" = "Sample title";
+"作者樣例" = "Sample author";
+"書架卡片外框的圓角，與封面裁切圓角分開。" = "Corner radius of the bookshelf card frame, separate from the cover crop.";

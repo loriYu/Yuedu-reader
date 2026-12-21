@@ -263,6 +263,11 @@ struct AppearanceThemeView: View {
             } label: {
                 SettingsValueLabel(title: localized("界面效果"), systemImage: "sparkles", value: interfaceEffectsSummary)
             }
+            NavigationLink {
+                AppearanceCardBackgroundView()
+            } label: {
+                SettingsRowLabel(localized("卡片背景"), systemImage: "rectangle.on.rectangle")
+            }
         } header: {
             Text(localized("外觀"))
                 .foregroundStyle(DSColor.textSecondary)

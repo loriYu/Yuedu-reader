@@ -275,6 +275,15 @@ struct AppearanceThemeExtras: Codable, Hashable, Sendable {
 enum AppearanceCardBackgroundImageError: Error {
     case unsupportedImageFile
     case cannotReadImage
+
+    var messageKey: String {
+        switch self {
+        case .unsupportedImageFile:
+            return "只支援 WebP、JPG、JPEG 或 PNG 圖片。"
+        case .cannotReadImage:
+            return "無法讀取圖片。"
+        }
+    }
 }
 
 /// Card artwork on disk. A separate store from `AppearancePageBackgrounds` so

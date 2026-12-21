@@ -1215,7 +1215,7 @@ struct HomeView: View {
                     }
                 }
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: hInset, bottom: 0, trailing: hInset))
+                .listRowInsets(EdgeInsets(top: 5, leading: hInset, bottom: 5, trailing: hInset))
                 .listRowBackground(Color.clear)
                 .background {
                     // The first row of the page in view measures its scroll for the title's fade.
@@ -1929,6 +1929,7 @@ struct BookRow: View {
     private let coverH: CGFloat = BookRow.coverSize.height
     @State private var coverFrame = BookshelfCoverFrameBox()
     @Environment(\.colorScheme) private var colorScheme
+    @Bindable private var settings = GlobalSettings.shared
 
     var body: some View {
         if isEditing {
@@ -1961,40 +1962,35 @@ struct BookRow: View {
     }
 
     private var content: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                // In edit mode the row is plain content so the List's native selection circle handles
-                // taps; otherwise it's a button that opens the book.
-                if isEditing {
-                    rowContent
-                } else {
-                    Button(action: openBook) { rowContent }
+        HStack(alignment: .top, spacing: 12) {
+            if isEditing {
+                rowContent
+            } else {
+                Button(action: openBook) { rowContent }
 
-                    VStack {
-                        Spacer(minLength: 0)
-                        HStack(spacing: 12) {
-                            if book.offlineDownloadState == .downloading {
-                                BookSyncIndicator(progress: offlineDownloadProgress)
-                            }
-                            BookOverflowMenu(
-                                iconSize: 16,
-                                isPinned: book.isPinned,
-                                onEdit: onEdit,
-                                onDelete: onDelete,
-                                onShowWork: onShowWork,
-                                onTogglePin: onTogglePin,
-                                onExportTXT: onExportTXT
-                            )
+                VStack {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 12) {
+                        if book.offlineDownloadState == .downloading {
+                            BookSyncIndicator(progress: offlineDownloadProgress)
                         }
+                        BookOverflowMenu(
+                            iconSize: 16,
+                            isPinned: book.isPinned,
+                            onEdit: onEdit,
+                            onDelete: onDelete,
+                            onShowWork: onShowWork,
+                            onTogglePin: onTogglePin,
+                            onExportTXT: onExportTXT
+                        )
                     }
                 }
             }
-            .padding(.vertical, 10)
-
-            Rectangle()
-                .fill(Color(uiColor: .separator))
-                .frame(height: 0.5)
         }
+        .padding(12)
+        .interfaceCardSurface(
+            in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous)
+        )
     }
 
     private var rowContent: some View {

@@ -112,8 +112,10 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     }
 
     /// The active theme's card artwork for this appearance, or nil for the plain fill.
+    /// A user-authored `customCardBackground` overrides the theme's own artwork.
     private var cardLayer: AppearanceCardBackgroundLayer? {
-        guard let background = settings.appearanceCardBackground, !background.isEmpty else {
+        let background = settings.customCardBackground ?? settings.appearanceCardBackground
+        guard let background, !background.isEmpty else {
             return nil
         }
         let layer = background.layer(for: colorScheme == .dark ? .dark : .light)
