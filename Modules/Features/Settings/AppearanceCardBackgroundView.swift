@@ -192,28 +192,28 @@ struct AppearanceCardBackgroundView: View {
     private var imageOpacityBinding: Binding<Double> {
         Binding(
             get: { layer.imageOpacity },
-            set: { updateLayer { $0.imageOpacity = $1 } }
+            set: { newValue in updateLayer { $0.imageOpacity = newValue } }
         )
     }
 
     private var fillOpacityBinding: Binding<Double> {
         Binding(
             get: { layer.fillOpacity },
-            set: { updateLayer { $0.fillOpacity = $1 } }
+            set: { newValue in updateLayer { $0.fillOpacity = newValue } }
         )
     }
 
     private var borderWidthBinding: Binding<Double> {
         Binding(
             get: { layer.borderWidth },
-            set: { updateLayer { $0.borderWidth = $1 } }
+            set: { newValue in updateLayer { $0.borderWidth = newValue } }
         )
     }
 
     private var borderOpacityBinding: Binding<Double> {
         Binding(
             get: { layer.borderOpacity },
-            set: { updateLayer { $0.borderOpacity = $1 } }
+            set: { newValue in updateLayer { $0.borderOpacity = newValue } }
         )
     }
 
