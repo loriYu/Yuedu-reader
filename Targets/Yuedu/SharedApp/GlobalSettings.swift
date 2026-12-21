@@ -3842,6 +3842,11 @@ class GlobalSettings {
     func importCustomCardBackgroundImage(data: Data) throws -> String {
         let fileName = try AppearanceCardBackgroundImageStore.shared.importImage(data: data)
         replaceCustomCardBackgroundImage(fileName: fileName)
+        AppLogger.info("⟐ 卡片背景已导入", context: [
+            "fileName": fileName,
+            "bytes": data.count,
+            "kept": customCardBackground != nil
+        ])
         return fileName
     }
 
@@ -3860,6 +3865,12 @@ class GlobalSettings {
         dark.imageFileName = fileName
         card = AppearanceCardBackground(isEnabled: true, light: light, dark: dark)
         customCardBackground = card.isEmpty ? nil : card
+        AppLogger.info("⟐ 卡片背景层状态", context: [
+            "fileName": fileName ?? "nil",
+            "isEmpty": card.isEmpty,
+            "light": card.light.imageFileName ?? "nil",
+            "dark": card.dark.imageFileName ?? "nil"
+        ])
     }
 
     private func replacePageBackgroundImage(

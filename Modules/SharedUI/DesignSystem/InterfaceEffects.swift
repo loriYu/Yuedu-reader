@@ -116,9 +116,18 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     private var cardLayer: AppearanceCardBackgroundLayer? {
         let background = settings.customCardBackground ?? settings.appearanceCardBackground
         guard let background, !background.isEmpty else {
+            if settings.customCardBackground != nil {
+                AppLogger.info("⟐ 卡片表面取值: custom 存在但整体为空")
+            }
             return nil
         }
         let layer = background.layer(for: colorScheme == .dark ? .dark : .light)
+        if settings.customCardBackground != nil {
+            AppLogger.info("⟐ 卡片表面取值", context: [
+                "fileName": layer.imageFileName ?? "nil",
+                "layerEmpty": layer.isEmpty
+            ])
+        }
         return layer.isEmpty ? nil : layer
     }
 
@@ -170,6 +179,11 @@ private struct AppearanceCardArtwork: View {
     var paintOpacity: Double = 1
 
     var body: some View {
+        let drawnImage = artworkImage
+        AppLogger.info("⟐ 卡片背景绘制", context: [
+            "fileName": layer.imageFileName ?? "nil",
+            "hasImage": drawnImage != nil
+        ])
         ZStack {
             ZStack {
                 if let fillHex = layer.fillHex {
