@@ -180,10 +180,6 @@ private struct AppearanceCardArtwork: View {
 
     var body: some View {
         let drawnImage = artworkImage
-        AppLogger.info("⟐ 卡片背景绘制", context: [
-            "fileName": layer.imageFileName ?? "nil",
-            "hasImage": drawnImage != nil
-        ])
         ZStack {
             ZStack {
                 if let fillHex = layer.fillHex {
@@ -204,6 +200,14 @@ private struct AppearanceCardArtwork: View {
                         lineWidth: layer.borderWidth
                     )
             }
+        }
+        .onAppear {
+            AppLogger.info("⟐ 卡片背景繪製", context: [
+                "fileName": layer.imageFileName ?? "nil",
+                "hasImage": drawnImage != nil,
+                "imageOpacity": layer.imageOpacity,
+                "fillOpacity": layer.fillOpacity
+            ])
         }
     }
 
