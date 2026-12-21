@@ -106,9 +106,14 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     private(set) var gapTrace = TTSParagraphGapTrace(engine: "http")
     private var boundaryNext = "cached"
 
-    // Keep at least five segments ready, and enough lookahead to use the selected
-    // concurrency after the current audio starts playing.
-    private var preloadWindow: Int { max(5, maxConcurrentDownloads + 2) }
+    // Buffer this many segments ahead of the audible one. Bounded below by the active
+    // concurrency so every download slot still has a lookahead target.
+    private var preloadWindow: Int {
+        max(GlobalSettings.shared.ttsPreloadWindow, maxConcurrentDownloads + 2)
+    }
+    // Retain the current segment and this many earlier ones so a replay of the previous
+    // chunk does not have to re-download; anything further back is evicted from memory.
+    private let cachedKeepBehindSegments = 2
     private var maxConcurrentDownloads = 2
     private let maxDownloadRetries = 2
     // Read by paragraph. Bounded so a single cloud-TTS request stays short: a 300-char
@@ -587,6 +592,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         }
 
         currentIndex = index
+        evictBehind(currentIndex: index)
         publishSegmentChanged(index: index)
         boundaryNext = audioCache[index] != nil ? "cached"
             : activeTasks[index] != nil ? "inflight"
@@ -632,6 +638,17 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
             guard audioCache[preloadIndex] == nil, activeTasks[preloadIndex] == nil,
                   !failedPreloads.contains(preloadIndex) else { continue }
             downloadChunk(at: preloadIndex, token: token, priority: .preload)
+        }
+    }
+
+    /// Drop audio for segments well behind the audible one. Keeps the current chunk and a
+    /// short look-back so replaying the previous chunk does not re-download; anything
+    /// further back is re-fetched on demand if the listener seeks there.
+    private func evictBehind(currentIndex: Int) {
+        let cutoff = currentIndex - cachedKeepBehindSegments
+        let stale = audioCache.keys.filter { $0 < cutoff }
+        for idx in stale {
+            audioCache.removeValue(forKey: idx)
         }
     }
 

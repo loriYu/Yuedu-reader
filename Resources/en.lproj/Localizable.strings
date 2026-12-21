@@ -2474,6 +2474,8 @@
 "預合成並行數" = "Pre-Synthesis Requests";
 "語音預合成" = "Speech Pre-Synthesis";
 "同時合成語音的請求數。適用於網路語音，下次開始朗讀時生效。" = "The number of speech synthesis requests made at the same time. Applies to online voices the next time you start reading aloud.";
+"預讀緩衝段數" = "Preload Buffer Segments";
+"提前緩衝的語音段數。網路較慢時調大可減少斷檔，代價是多佔一些記憶體，下次開始朗讀時生效。" = "Segments buffered ahead of the audible one. Increase on slow networks to reduce stalls; costs a little extra memory. Applies the next time you start reading aloud.";
 
 // Reader bar appearance colors
 "跟隨正文顏色" = "Match Text Color";

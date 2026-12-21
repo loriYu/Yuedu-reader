@@ -248,6 +248,20 @@ struct TTSSettingsView: View {
             .interfaceSectionSurface()
 
             Section {
+                Picker(localized("預讀緩衝段數"), selection: $gs.ttsPreloadWindow) {
+                    ForEach(GlobalSettings.ttsPreloadWindowRange, id: \.self) { count in
+                        Text(count, format: .number).tag(count)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("tts_preload_window")
+            } footer: {
+                Text(localized("提前緩衝的語音段數。網路較慢時調大可減少斷檔，代價是多佔一些記憶體，下次開始朗讀時生效。"))
+                    .dsSectionFooter()
+            }
+            .interfaceSectionSurface()
+
+            Section {
                 systemVoiceSourceRow
                 systemVoicePickerRow
                     .frame(minHeight: DSLayout.minimumTapTarget)

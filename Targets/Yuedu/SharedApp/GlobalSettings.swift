@@ -2144,6 +2144,22 @@ class GlobalSettings {
         }
     }
 
+    static let ttsPreloadWindowRange = 3...15
+    private static let ttsPreloadWindowKey = "yd_tts_preload_window"
+    /// How many segments ahead of the audible one are buffered. A deeper window absorbs
+    /// slow downloads on weak networks at the cost of a little more cached audio in memory.
+    var ttsPreloadWindow: Int {
+        didSet {
+            let range = Self.ttsPreloadWindowRange
+            let bounded = min(range.upperBound, max(range.lowerBound, ttsPreloadWindow))
+            if ttsPreloadWindow != bounded {
+                ttsPreloadWindow = bounded
+            } else {
+                UserDefaults.standard.set(bounded, forKey: Self.ttsPreloadWindowKey)
+            }
+        }
+    }
+
     var edgeTtsVoiceID: String {
         didSet { UserDefaults.standard.set(edgeTtsVoiceID, forKey: "yd_edge_tts_voice_id") }
     }
@@ -2841,6 +2857,9 @@ class GlobalSettings {
         ttsUseSystemVoice = UserDefaults.standard.bool(forKey: "yd_tts_use_system_voice")
         ttsPreSynthesisConcurrency = min(8, max(1,
             (UserDefaults.standard.object(forKey: Self.ttsPreSynthesisConcurrencyKey) as? Int) ?? 3
+        ))
+        ttsPreloadWindow = min(15, max(3,
+            (UserDefaults.standard.object(forKey: Self.ttsPreloadWindowKey) as? Int) ?? 8
         ))
         ttsKeepsScreenAwake = UserDefaults.standard.bool(forKey: Self.ttsKeepsScreenAwakeKey)
         ttsSystemVoiceIdentifiers =
