@@ -204,7 +204,7 @@ private struct AppearanceCardArtwork: View {
         .onAppear {
             let imageSize = drawnImage.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "nil"
             let imageScale = drawnImage?.scale ?? 0
-            let alphaInfo = drawnImage?.cgImage?.alphaInfo.rawValue ?? -1
+            let alphaInfo = drawnImage.map { String($0.cgImage?.alphaInfo.rawValue ?? 0) } ?? "nil"
             AppLogger.info("⟐ 卡片背景繪製", context: [
                 "fileName": layer.imageFileName ?? "nil",
                 "hasImage": drawnImage != nil,
