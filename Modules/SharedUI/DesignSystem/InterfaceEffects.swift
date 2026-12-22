@@ -202,11 +202,22 @@ private struct AppearanceCardArtwork: View {
             }
         }
         .onAppear {
+            let imageSize = drawnImage.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "nil"
+            let imageScale = drawnImage?.scale ?? 0
+            let alphaInfo = drawnImage?.cgImage?.alphaInfo.rawValue ?? -1
             AppLogger.info("⟐ 卡片背景繪製", context: [
                 "fileName": layer.imageFileName ?? "nil",
                 "hasImage": drawnImage != nil,
+                "imageSize": imageSize,
+                "imageScale": imageScale,
+                "alphaInfo": alphaInfo,
                 "imageOpacity": layer.imageOpacity,
-                "fillOpacity": layer.fillOpacity
+                "fillHex": layer.fillHex.map { String(format: "#%06X", $0) } ?? "nil",
+                "fillOpacity": layer.fillOpacity,
+                "mode": layer.mode.rawValue,
+                "borderHex": layer.borderHex.map { String(format: "#%06X", $0) } ?? "nil",
+                "borderWidth": layer.borderWidth,
+                "paintOpacity": paintOpacity
             ])
         }
     }

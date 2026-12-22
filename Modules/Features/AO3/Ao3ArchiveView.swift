@@ -51,7 +51,13 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
     static func faHTMLURL() -> URL? {
-        Bundle.main.url(forResource: "fa", withExtension: "html", subdirectory: "FicArchive")
+        // 同步组打包时资源被平铺到 bundle 根目录（无 FicArchive 子目录），
+        // 先按子目录找，找不到再回退到根目录。
+        let candidates = [
+            Bundle.main.url(forResource: "fa", withExtension: "html", subdirectory: "FicArchive"),
+            Bundle.main.url(forResource: "fa", withExtension: "html")
+        ]
+        return candidates.compactMap { $0 }.first
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
