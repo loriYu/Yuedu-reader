@@ -370,6 +370,11 @@ struct ReadingBook: Identifiable, Codable {
     /// and encoded only when present, for the reason `audioPlayMode` gives.
     var mobi: MOBIBookSource?
 
+    /// Set on a book fetched through the AO3 mirror (`Ao3Metadata`): mirror/origin trace,
+    /// AO3 tags and FA private markers. Optional and encoded only when present, for the
+    /// reason `audioPlayMode` gives; reading progress stays in this record's own fields.
+    var ao3: Ao3Metadata?
+
     /// When 從繼續閱讀移除 or 標記為已讀完 last took the book out of 繼續閱讀 (unified library
     /// 5d-3c). It stays out until it is opened again, as Apple Books' Continue does: see
     /// `isInContinueReading`. Optional and encoded only when present, for the reason
@@ -497,6 +502,7 @@ struct ReadingBook: Identifiable, Codable {
         audioCloseCreditsSeconds = try? c.decode(Int.self, forKey: .audioCloseCreditsSeconds)
         aozora = try c.decodeIfPresent(AozoraBookSource.self, forKey: .aozora)
         mobi = try c.decodeIfPresent(MOBIBookSource.self, forKey: .mobi)
+        ao3 = try c.decodeIfPresent(Ao3Metadata.self, forKey: .ao3)
         continueReadingHiddenAt = try c.decodeIfPresent(Date.self, forKey: .continueReadingHiddenAt)
         customIntro = try c.decodeIfPresent(String.self, forKey: .customIntro)
         module = try c.decodeIfPresent(ModuleBookReference.self, forKey: .module)
@@ -517,6 +523,7 @@ struct ReadingBook: Identifiable, Codable {
         case audioPlayMode, audioOpenCreditsSeconds, audioCloseCreditsSeconds
         case aozora
         case mobi
+        case ao3
         case continueReadingHiddenAt
         case customIntro
         case module
