@@ -2384,53 +2384,49 @@ private struct BookshelfFolderRow: View {
     var onRename: () -> Void = {}
     var onDissolve: () -> Void = {}
     @State private var confirmsDissolving = false
+    @Bindable private var settings = GlobalSettings.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                Button(action: onOpen) {
-                    HStack(alignment: .top, spacing: 12) {
-                        BookshelfFolderCover(books: books, displaySize: BookRow.coverSize)
-                            .frame(width: BookRow.coverSize.width, height: BookRow.coverSize.height)
-                            .clipShape(RoundedRectangle(cornerRadius: BookshelfCoverStyle.cornerRadius))
-                            .shadow(color: .black.opacity(0.08), radius: 15, x: 0, y: 10)
+        HStack(alignment: .top, spacing: 12) {
+            Button(action: onOpen) {
+                HStack(alignment: .top, spacing: 12) {
+                    BookshelfFolderCover(books: books, displaySize: BookRow.coverSize)
+                        .frame(width: BookRow.coverSize.width, height: BookRow.coverSize.height)
+                        .clipShape(RoundedRectangle(cornerRadius: BookshelfCoverStyle.cornerRadius))
+                        .shadow(color: .black.opacity(0.08), radius: 15, x: 0, y: 10)
 
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(name)
-                                .font(DSFont.bookshelfRowTitle)
-                                .lineLimit(2)
-                                .foregroundStyle(DSColor.textPrimary)
-                            Text(BookshelfFolderLabel.count(books.count))
-                                .font(DSFont.footnote)
-                                .foregroundColor(DSColor.textSecondary)
-                                .lineLimit(1)
-                        }
-                        .padding(.top, 2)
-
-                        Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(name)
+                            .font(DSFont.bookshelfRowTitle)
+                            .lineLimit(2)
+                            .foregroundStyle(DSColor.textPrimary)
+                        Text(BookshelfFolderLabel.count(books.count))
+                            .font(DSFont.footnote)
+                            .foregroundColor(DSColor.textSecondary)
+                            .lineLimit(1)
                     }
-                    .contentShape(Rectangle())
+                    .padding(.top, 2)
+
+                    Spacer(minLength: 0)
                 }
-                .opacity(isSelecting ? DSLayout.bookshelfUnselectedCoverOpacity : 1)
+                .contentShape(Rectangle())
+            }
+            .opacity(isSelecting ? DSLayout.bookshelfUnselectedCoverOpacity : 1)
 
-                if !isSelecting {
-                    VStack {
-                        Spacer(minLength: 0)
-                        BookshelfFolderMenu(
-                            iconSize: 16,
-                            onRename: onRename,
-                            onDissolve: { confirmsDissolving = true }
-                        )
-                        .confirmsDissolving(group: name, isPresented: $confirmsDissolving, onDissolve: onDissolve)
-                    }
+            if !isSelecting {
+                VStack {
+                    Spacer(minLength: 0)
+                    BookshelfFolderMenu(
+                        iconSize: 16,
+                        onRename: onRename,
+                        onDissolve: { confirmsDissolving = true }
+                    )
+                    .confirmsDissolving(group: name, isPresented: $confirmsDissolving, onDissolve: onDissolve)
                 }
             }
-            .padding(.vertical, 10)
-
-            Rectangle()
-                .fill(Color(uiColor: .separator))
-                .frame(height: 0.5)
         }
+        .padding(12)
+        .interfaceCardSurface(in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous))
         .disabled(isSelecting)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(BookshelfFolderLabel.accessibilityLabel(name: name, books: books))

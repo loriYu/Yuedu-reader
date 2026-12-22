@@ -181,17 +181,16 @@ private struct AppearanceCardArtwork: View {
     var body: some View {
         let drawnImage = artworkImage
         ZStack {
-            ZStack {
-                if let fillHex = layer.fillHex {
-                    Color(uiColor: AppearanceThemePreset.hex(fillHex))
-                        .opacity(layer.fillOpacity)
-                }
-                if let image = artworkImage {
-                    imageView(image)
-                        .opacity(layer.imageOpacity)
-                }
+            if let fillHex = layer.fillHex {
+                Color(uiColor: AppearanceThemePreset.hex(fillHex))
+                    // 纯色底色随玻璃透明度淡出；背景图不跟随（见下方 image）。
+                    .opacity(layer.fillOpacity * paintOpacity)
             }
-            .opacity(paintOpacity)
+            if let image = artworkImage {
+                imageView(image)
+                    // 用户主动导入的背景图始终按自身不透明度显示，不被玻璃透明度压透明。
+                    .opacity(layer.imageOpacity)
+            }
             if let borderHex = layer.borderHex, layer.borderWidth > 0 {
                 Rectangle()
                     .strokeBorder(
