@@ -28,7 +28,16 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let coordinator = context.coordinator
         let cfg = WKWebViewConfiguration()
+        // 默认持久存储，保留 IndexedDB 跨重启；与原仓行为一致。
+        cfg.websiteDataStore = .default()
         cfg.userContentController.add(coordinator, name: "faBridge")
+        // 注入 fa 引导层：定义原生全局钩子、打底 CSS、锁 viewport、错误上报。
+        cfg.userContentController.addUserScript(
+            WKUserScript(source: Ao3Bootstrap.startScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
+        cfg.userContentController.addUserScript(
+            WKUserScript(source: Ao3Bootstrap.endScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        )
 
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
