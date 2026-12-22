@@ -5,7 +5,7 @@ import WebKit
 ///
 /// 原仓 fa.html 运行时依赖一组由原生注入的全局变量（`__faRaf` 节流调度、`__faPerf`
 /// 性能计数、`__faSuspend/__faResume` 挂起钩子、`__faStatus` 探针），缺注入时页面会
-/// 报 `Can't find variable: __faRaf` 并打不开。这里按原仓行为把这两段 WKUserScript 平移过来。
+/// 报 `Can't find variable: __faRaf` 并打不开。
 ///
 /// 阶段3 范围：只做启动引导 + 透明底/字号/挂起态打底样式；皮肤 JSON 切换、壁纸、
 /// 批量删并、备份恢复、投递等旧链路留后续阶段。
@@ -43,40 +43,56 @@ enum Ao3Bootstrap {
     body.dark .brandbar{background:transparent !important}
     """
 
+    /// 把 CSS 包成 JS 模板字符串字面量（反引号），兜底转义反引号/反斜杠/`${`。
+    private static func cssTemplate(_ s: String) -> String {
+        var esc = s.replacingOccurrences(of: "\\", with: "\\\\")
+        esc = esc.replacingOccurrences(of: "`", with: "\\`")
+        esc = esc.replacingOccurrences(of: "${", with: "\\${")
+        return "`\(esc)`"
+    }
+
     /// 文档起始注入：定义原生全局钩子、注入打底 CSS、锁 viewport、挂错误上报。
     static var startScript: String {
-        let css = jsString(baseCSS + sideGlassCSS)
+        let css = cssTemplate(baseCSS + sideGlassCSS)
         return """
         (function(){
           try {
+            function __faDiag(payload) {
+              try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'diag', message: JSON.stringify(payload) }); } catch (_) {}
+            }
+            __faDiag({ boot: 'start', raf: typeof window.requestAnimationFrame });
+
             var __faSuspended = false;
             globalThis.__faIntervals = [];
             globalThis.__faPerf = { mo: 0, apply: 0, render: 0, raf: 0, rafBy: {}, start: Date.now(), nodes: {} };
-            (function () {
-              try {
-                var _raf = window.requestAnimationFrame && window.requestAnimationFrame.bind(window);
-                if (_raf) {
-                  window.requestAnimationFrame = function (cb) { return _raf(function (t) { try { globalThis.__faPerf.raf++; } catch (_) {} cb(t); }); };
-                  globalThis.__faRaf = function (tag, cb) {
-                    try { globalThis.__faPerf.raf++; globalThis.__faPerf.rafBy[tag] = (globalThis.__faPerf.rafBy[tag] || 0) + 1; } catch (_) {}
-                    return _raf(cb);
-                  };
-                }
-              } catch (_) {}
-            })();
-            globalThis.__faStatus = function(){
+
+            // 调度钩子：优先原生 rAF，缺失时回退 16ms 定时器；globalThis/window 双挂。
+            var _raf = window.requestAnimationFrame && window.requestAnimationFrame.bind(window);
+            var _timer = function (cb) { return setTimeout(function () { cb(Date.now()); }, 16); };
+            var _sched = _raf || _timer;
+            globalThis.__faRaf = function (tag, cb) {
+              try { globalThis.__faPerf.raf++; globalThis.__faPerf.rafBy[tag] = (globalThis.__faPerf.rafBy[tag] || 0) + 1; } catch (_) {}
+              return _sched(cb);
+            };
+            window.__faRaf = globalThis.__faRaf;
+
+            globalThis.__faStatus = function () {
               return { hidden: document.hidden, readyState: document.readyState, title: document.title || '', suspended: __faSuspended, intervals: globalThis.__faIntervals.length };
             };
-            globalThis.__faSuspend = function(){
+            window.__faStatus = globalThis.__faStatus;
+            globalThis.__faSuspend = function () {
               __faSuspended = true;
               for (var i = 0; i < globalThis.__faIntervals.length; i++) { try { clearInterval(globalThis.__faIntervals[i]); } catch (_) {} }
               globalThis.__faIntervals = [];
-              try { document.body && document.body.classList.add('fa-suspended'); } catch(_){}
+              try { document.body && document.body.classList.add('fa-suspended'); } catch (_) {}
             };
-            globalThis.__faResume = function(){
+            window.__faSuspend = globalThis.__faSuspend;
+            globalThis.__faResume = function () {
               __faSuspended = false;
-              try { document.body && document.body.classList.remove('fa-suspended'); } catch(_){}
+              try { document.body && document.body.classList.remove('fa-suspended'); } catch (_) {}
             };
+            window.__faResume = globalThis.__faResume;
+
             var head = document.head || document.documentElement;
             var st = document.createElement('style');
             st.id = 'fa-native-css';
@@ -110,28 +126,28 @@ enum Ao3Bootstrap {
                   line: ev.lineno || e.lineNumber || 0, col: ev.colno || e.columnNumber || 0,
                   name: String(e.name || ''), stack: String(e.stack || '') };
               }
-              window.addEventListener('error', function(ev){
+              window.addEventListener('error', function (ev) {
                 var c = __faCollect(ev);
                 __faPostErr({ source: 'error',
                   message: String(ev.message || (ev.error && ev.error.message) || 'error'),
                   name: c.name, target: c.target, filename: c.filename,
                   line: c.line, col: c.col, stack: c.stack });
               });
-              window.addEventListener('unhandledrejection', function(ev){
+              window.addEventListener('unhandledrejection', function (ev) {
                 var i = __faReason(ev.reason);
                 __faPostErr({ source: 'rejection', message: i.message || '未捕获的 Promise 拒绝', name: i.name, target: '', filename: '', line: 0, col: 0, stack: i.stack });
               });
-              window.onerror = function(msg, src, line, col, err) {
+              window.onerror = function (msg, src, line, col, err) {
                 var e = err || {};
                 __faPostErr({ source: 'onerror', message: String(msg || e.message || 'error'),
                   name: String(e.name || ''), target: '', filename: String(src || ''),
                   line: line || 0, col: col || 0, stack: String(e.stack || '') });
               };
-              ['error', 'warn'].forEach(function(k){
+              ['error', 'warn'].forEach(function (k) {
                 var orig = console[k];
-                console[k] = function() {
+                console[k] = function () {
                   try {
-                    var parts = Array.prototype.map.call(arguments, function(a){
+                    var parts = Array.prototype.map.call(arguments, function (a) {
                       return (a instanceof Error) ? (a.name + ': ' + a.message + (a.stack ? ' | ' + a.stack : '')) : String(a);
                     });
                     __faPostErr({ source: 'console-' + k, message: parts.slice(0, 6).join(' '), name: '', target: '', filename: '', line: 0, col: 0, stack: '' });
@@ -140,14 +156,16 @@ enum Ao3Bootstrap {
                 };
               });
             }
-          } catch(sb){ try{window.webkit.messageHandlers.faBridge.postMessage({action:'error',message:'startJS: '+(sb&&sb.message),detail:{source:'startJS',name:(sb&&sb.name)||'',stack:(sb&&sb.stack)||'',target:'',filename:'',line:0,col:0}});}catch(_){} }
+
+            __faDiag({ boot: 'ready', raf: typeof window.requestAnimationFrame, faRaf: typeof globalThis.__faRaf, perf: typeof globalThis.__faPerf });
+          } catch (sb) { try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'error', message: 'startJS: ' + (sb && sb.message), detail: { source: 'startJS', name: (sb && sb.name) || '', stack: (sb && sb.stack) || '', target: '', filename: '', line: 0, col: 0 } }); } catch (_) {} }
         })();
         """
     }
 
     /// 文档结束再追加一份打底 CSS，压过 FA 自带默认皮肤；并锁 viewport、输入框 16px。
     static var endScript: String {
-        let css = jsString(baseCSS + sideGlassCSS)
+        let css = cssTemplate(baseCSS + sideGlassCSS)
         return """
         (function(){
           try {
@@ -160,27 +178,16 @@ enum Ao3Bootstrap {
             var m = document.querySelector('meta[name="viewport"]');
             if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
             m.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover');
-            var fixInputs = function(){
-              document.querySelectorAll('input,select,textarea').forEach(function(el){
-                el.style.fontSize = '16px';
-              });
+            var fixInputs = function () {
+              document.querySelectorAll('input,select,textarea').forEach(function (el) { el.style.fontSize = '16px'; });
             };
             fixInputs();
             try {
               var mo = new MutationObserver(fixInputs);
               mo.observe(document.documentElement, { childList: true, subtree: true });
-            } catch(e){}
-          } catch(sb){ try{window.webkit.messageHandlers.faBridge.postMessage({action:'error',message:'endJS: '+(sb&&sb.message),detail:{source:'endJS',name:(sb&&sb.name)||'',stack:(sb&&sb.stack)||'',target:'',filename:'',line:0,col:0}});}catch(_){} }
+            } catch (e) {}
+          } catch (sb) { try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'error', message: 'endJS: ' + (sb && sb.message), detail: { source: 'endJS', name: (sb && sb.name) || '', stack: (sb && sb.stack) || '', target: '', filename: '', line: 0, col: 0 } }); } catch (_) {} }
         })();
         """
-    }
-
-    /// 把 CSS 转成可嵌入 JS 字符串字面量（转义反斜杠/引号/换行）。
-    private static func jsString(_ s: String) -> String {
-        let esc = s.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-        return "\"\(esc)\""
     }
 }
