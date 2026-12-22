@@ -22,7 +22,7 @@ final class Ao3WorkFetcher {
     /// Fetch the work-page HTML. `webView` is the fa page's loaded view when available;
     /// pass nil to go straight to the native URLSession path.
     func fetchWorkHTML(url: URL, webView: WKWebView?) async throws -> String {
-        guard isWorkDetail(url.absoluteString) else { throw Ao3FetchError.nonWorkDetail }
+        guard Self.isWorkDetail(url.absoluteString) else { throw Ao3FetchError.nonWorkDetail }
 
         var html = ""
         if let webView {
@@ -44,7 +44,7 @@ final class Ao3WorkFetcher {
         guard Self.plausibleHTML(html) else {
             throw Ao3FetchError.rejected(status: 0, message: "页面不是有效作品正文")
         }
-        guard !Self.isChallengeStub(html) else {
+        guard !Self.isChallengeStub(html: html) else {
             throw Ao3FetchError.challengeStub
         }
         return html
