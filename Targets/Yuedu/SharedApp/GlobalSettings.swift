@@ -618,6 +618,10 @@ class GlobalSettings {
     /// Separate from the cover artwork's radius (`bookshelfCoverCornerRadius`).
     nonisolated static let bookshelfCardCornerRadiusRange: ClosedRange<Double> = 0...24
     static let defaultBookshelfCardCornerRadius: Double = 8
+    /// Opacity of the bookshelf card's own fill layer over the glass, 0...1.
+    /// Independent of the global 透明度 slider: only bookshelf cards read this.
+    nonisolated static let bookshelfCardFillOpacityRange: ClosedRange<Double> = 0...1
+    static let defaultBookshelfCardFillOpacity: Double = 0.85
     /// "默認" (classic) — the app's original look; also the fallback when a
     /// selected Pro theme becomes unavailable (entitlement lapse / deletion).
     nonisolated static let defaultAppearanceThemeID = AppearanceThemePreset.classicID
@@ -649,6 +653,7 @@ class GlobalSettings {
     /// Persisted on its own so switching themes never wipes it.
     private static let customCardBackgroundKey = "yd_custom_card_background"
     private static let bookshelfCardCornerRadiusKey = "yd_bookshelf_card_corner_radius"
+    private static let bookshelfCardFillOpacityKey = "yd_bookshelf_card_fill_opacity"
     private static let globalFontPostScriptKey = "yd_global_font_postscript"
     private static let commentBubbleFollowsSourceSVGKey = "yd_comment_bubble_follows_source_svg"
     private static let commentBubblePresetModeKey = "yd_comment_bubble_preset_mode"
@@ -1753,6 +1758,18 @@ class GlobalSettings {
             updateActiveThemeExtras { $0.glassCards = interfaceGlassCards }
         }
     }
+    /// Fill-layer opacity for bookshelf cards only, 0...1. Does not ride the global
+    /// 透明度 slider; other surfaces keep reading `interfaceGlassTransparency`.
+    var bookshelfCardFillOpacity: Double {
+        didSet {
+            let clamped = Self.clampedBookshelfCardFillOpacity(bookshelfCardFillOpacity)
+            if clamped != bookshelfCardFillOpacity {
+                bookshelfCardFillOpacity = clamped
+            } else {
+                UserDefaults.standard.set(clamped, forKey: Self.bookshelfCardFillOpacityKey)
+            }
+        }
+    }
     var customAppearanceThemes: [AppearanceCustomTheme] {
         didSet { Self.saveCustomAppearanceThemes(customAppearanceThemes) }
     }
@@ -2046,6 +2063,10 @@ class GlobalSettings {
 
     nonisolated static func clampedBookshelfCardCornerRadius(_ value: Double) -> Double {
         min(max(value, bookshelfCardCornerRadiusRange.lowerBound), bookshelfCardCornerRadiusRange.upperBound)
+    }
+
+    nonisolated static func clampedBookshelfCardFillOpacity(_ value: Double) -> Double {
+        min(max(value, bookshelfCardFillOpacityRange.lowerBound), bookshelfCardFillOpacityRange.upperBound)
     }
 
     func defaultCoverFileNames(for scheme: DefaultCoverScheme) -> [String] {
@@ -2766,6 +2787,10 @@ class GlobalSettings {
         bookshelfCardCornerRadius = Self.clampedBookshelfCardCornerRadius(
             (UserDefaults.standard.object(forKey: Self.bookshelfCardCornerRadiusKey) as? Double)
             ?? Self.defaultBookshelfCardCornerRadius
+        )
+        bookshelfCardFillOpacity = Self.clampedBookshelfCardFillOpacity(
+            (UserDefaults.standard.object(forKey: Self.bookshelfCardFillOpacityKey) as? Double)
+            ?? Self.defaultBookshelfCardFillOpacity
         )
         appearanceFollowsSystem =
             (UserDefaults.standard.object(forKey: Self.appearanceFollowsSystemKey) as? Bool)
@@ -3861,10 +3886,16 @@ class GlobalSettings {
         var card = customCardBackground ?? AppearanceCardBackground()
         var light = card.light
         var dark = card.dark
+        let oldNames = [light.imageFileName, dark.imageFileName].compactMap { $0 }
         light.imageFileName = fileName
         dark.imageFileName = fileName
         card = AppearanceCardBackground(isEnabled: true, light: light, dark: dark)
         customCardBackground = card.isEmpty ? nil : card
+        // Reclaim imported pictures the cleared layer no longer claims and no theme
+        // extras references; otherwise every removed background left its file behind.
+        for name in oldNames where !isCardBackgroundFileReferenced(name) {
+            AppearanceCardBackgroundImageStore.shared.delete(fileName: name)
+        }
         AppLogger.info("⟐ 卡片背景层状态", context: [
             "fileName": fileName ?? "nil",
             "isEmpty": card.isEmpty,

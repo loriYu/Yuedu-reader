@@ -72,17 +72,23 @@ extension View {
     ///   - shape: The card's outline, matching whatever the caller already passed to
     ///     `.background(_:in:)`.
     ///   - fill: The opaque card color.
+    ///   - paintsCardArtwork: Pass `true` only for bookshelf rows, which may wear the
+    ///     imported background picture; other surfaces stay plain.
     func interfaceCardSurface<SurfaceShape: Shape>(
         in shape: SurfaceShape,
-        fill: Color = DSColor.surface
+        fill: Color = DSColor.surface,
+        paintsCardArtwork: Bool = false
     ) -> some View {
-        modifier(InterfaceCardSurfaceModifier(shape: shape, fill: fill))
+        modifier(InterfaceCardSurfaceModifier(shape: shape, fill: fill, paintsCardArtwork: paintsCardArtwork))
     }
 
     /// `interfaceCardSurface(in:)` for cards that had a bare `.background(_)` — the
     /// rounding is done by a `clipShape` further out, so the surface itself is square.
-    func interfaceCardSurface(fill: Color = DSColor.surface) -> some View {
-        modifier(InterfaceCardSurfaceModifier(shape: Rectangle(), fill: fill))
+    func interfaceCardSurface(
+        fill: Color = DSColor.surface,
+        paintsCardArtwork: Bool = false
+    ) -> some View {
+        modifier(InterfaceCardSurfaceModifier(shape: Rectangle(), fill: fill, paintsCardArtwork: paintsCardArtwork))
     }
 }
 
@@ -97,6 +103,10 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     /// layer, where the system design puts glass unconditionally. Content-layer
     /// cards pass 分組卡片, which is opt-in.
     let glassAllowed: Bool
+    /// Whether this surface may wear the user-authored bookshelf card artwork. Only
+    /// the bookshelf book/folder rows pass `true`; every other surface stays plain
+    /// fill/glass and never picks up the imported background picture.
+    var paintsCardArtwork: Bool = false
     /// How far the glass overhangs the shape top and bottom. Only list rows pass one:
     /// see `InterfaceSectionSurfaceModifier`.
     var glassVerticalBleed: CGFloat = 0
@@ -113,21 +123,22 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
 
     /// The active theme's card artwork for this appearance, or nil for the plain fill.
     /// A user-authored `customCardBackground` overrides the theme's own artwork.
+    /// Only bookshelf surfaces (`paintsCardArtwork == true`) read it; other surfaces
+    /// never show the imported picture, and the theme's own artwork is no longer a
+    /// fallback once the custom one is cleared.
     private var cardLayer: AppearanceCardBackgroundLayer? {
-        let background = settings.customCardBackground ?? settings.appearanceCardBackground
-        guard let background, !background.isEmpty else {
+        guard paintsCardArtwork else { return nil }
+        guard let background = settings.customCardBackground, !background.isEmpty else {
             if settings.customCardBackground != nil {
                 AppLogger.info("⟐ 卡片表面取值: custom 存在但整体为空")
             }
             return nil
         }
         let layer = background.layer(for: colorScheme == .dark ? .dark : .light)
-        if settings.customCardBackground != nil {
-            AppLogger.info("⟐ 卡片表面取值", context: [
-                "fileName": layer.imageFileName ?? "nil",
-                "layerEmpty": layer.isEmpty
-            ])
-        }
+        AppLogger.info("⟐ 卡片表面取值", context: [
+            "fileName": layer.imageFileName ?? "nil",
+            "layerEmpty": layer.isEmpty
+        ])
         return layer.isEmpty ? nil : layer
     }
 
@@ -135,6 +146,13 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     /// untouched, and the paint fades in as it drops.
     private var paintOpacity: Double {
         1 - settings.interfaceGlassTransparency
+    }
+
+    /// Fill opacity for this surface. Bookshelf cards ride their own slider
+    /// (`bookshelfCardFillOpacity`), independent of the global 透明度; every other
+    /// surface keeps fading with the global transparency.
+    private var effectiveFillOpacity: Double {
+        paintsCardArtwork ? settings.bookshelfCardFillOpacity : paintOpacity
     }
 
     func body(content: Content) -> some View {
@@ -147,6 +165,7 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
             // while the imported background image stays at its own imageOpacity.
             if let cardLayer {
                 content
+                    .background(fill.opacity(effectiveFillOpacity), in: shape)
                     .background(
                         AppearanceCardArtwork(layer: cardLayer, paintOpacity: paintOpacity)
                             .clipShape(shape)
@@ -155,7 +174,7 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
             } else {
                 content
                     // Fades in over the blur as 透明度 drops; invisible at 100%.
-                    .background(fill.opacity(paintOpacity), in: shape)
+                    .background(fill.opacity(effectiveFillOpacity), in: shape)
                     .modifier(FrostedGlassBackground(shape: shape, verticalBleed: glassVerticalBleed))
             }
         } else if let cardLayer {
@@ -251,6 +270,7 @@ private struct AppearanceCardArtwork: View {
 private struct InterfaceCardSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     let shape: SurfaceShape
     let fill: Color
+    let paintsCardArtwork: Bool
 
     @Bindable private var settings = GlobalSettings.shared
 
@@ -259,7 +279,8 @@ private struct InterfaceCardSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
             InterfaceSurfaceModifier(
                 shape: shape,
                 fill: fill,
-                glassAllowed: settings.interfaceGlassCards
+                glassAllowed: settings.interfaceGlassCards,
+                paintsCardArtwork: paintsCardArtwork
             )
         )
     }

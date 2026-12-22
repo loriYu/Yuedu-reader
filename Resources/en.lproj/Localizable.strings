@@ -4698,6 +4698,7 @@
 "移除卡片背景圖" = "Remove card background";
 "填充色" = "Fill color";
 "填充透明度" = "Fill opacity";
+"卡片底色透明度" = "Card base opacity";
 "邊框透明度" = "Border opacity";
 "卡片圓角" = "Card corner radius";
 "書架卡片背景預覽" = "Bookshelf card preview";

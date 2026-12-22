@@ -1989,7 +1989,8 @@ struct BookRow: View {
         }
         .padding(12)
         .interfaceCardSurface(
-            in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous)
+            in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous),
+            paintsCardArtwork: true
         )
     }
 
@@ -2426,7 +2427,10 @@ private struct BookshelfFolderRow: View {
             }
         }
         .padding(12)
-        .interfaceCardSurface(in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous))
+        .interfaceCardSurface(
+            in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous),
+            paintsCardArtwork: true
+        )
         .disabled(isSelecting)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(BookshelfFolderLabel.accessibilityLabel(name: name, books: books))

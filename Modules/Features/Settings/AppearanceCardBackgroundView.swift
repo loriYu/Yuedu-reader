@@ -60,6 +60,14 @@ struct AppearanceCardBackgroundView: View {
                     range: 0...1,
                     step: 0.05
                 )
+                SettingsSliderRow(
+                    title: localized("卡片底色透明度"),
+                    systemImage: "rectangle.bottomhalf.filled",
+                    valueText: opacityPercent(settings.bookshelfCardFillOpacity),
+                    value: $settings.bookshelfCardFillOpacity,
+                    range: GlobalSettings.bookshelfCardFillOpacityRange,
+                    step: 0.05
+                )
             }
 
             Section {
@@ -280,7 +288,8 @@ struct AppearanceCardBackgroundView: View {
         .frame(maxWidth: .infinity)
         .frame(height: 120)
         .interfaceCardSurface(
-            in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous)
+            in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous),
+            paintsCardArtwork: true
         )
         .padding(.horizontal, DSSpacing.sm)
     }
