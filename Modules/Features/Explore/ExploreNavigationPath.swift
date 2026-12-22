@@ -34,6 +34,8 @@ enum ExploreNavigationRoute: Hashable {
     case genres
     /// 模組 (M6), from 設定 → 資源: 官方模組, the repositories and 匯入的模組.
     case moduleManager
+    /// AO3 镜像书库：内嵌 fa.html 的页面（阶段3）。
+    case ao3
     /// 官方模組 or 匯入的模組, from 模組.
     case moduleGroup(RuleModuleGroup)
     /// A subscribed repository's page, by its address.
@@ -51,7 +53,7 @@ enum ExploreNavigationRoute: Hashable {
             return lhsURL == rhsURL && lhsQuery == rhsQuery
         case (.sourceManager, .sourceManager), (.aggregationSettings, .aggregationSettings),
              (.subscriptions, .subscriptions), (.aiRecommendations, .aiRecommendations),
-             (.moduleManager, .moduleManager), (.genres, .genres):
+             (.moduleManager, .moduleManager), (.ao3, .ao3), (.genres, .genres):
             return true
         case (.moduleStore(let lhsRoute), .moduleStore(let rhsRoute)):
             return lhsRoute == rhsRoute
@@ -120,6 +122,8 @@ enum ExploreNavigationRoute: Hashable {
             hasher.combine(route)
         case .genres:
             hasher.combine(19)
+        case .ao3:
+            hasher.combine(20)
         }
     }
 }

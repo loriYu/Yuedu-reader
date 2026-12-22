@@ -73,6 +73,7 @@ struct LibraryTabRoot: View {
                         remoteLibrariesSection
                         sourcesSection
                         subscriptionsSection
+                        ao3Section
                     } else if !matchingSources.isEmpty {
                         LibrarySection(localized("來源配置")) { layout in
                             ForEach(matchingSources) { source in
@@ -289,6 +290,18 @@ struct LibraryTabRoot: View {
             .accessibilityLabel(localized("RSS 訂閱"))
             .accessibilityValue(unread > 0 ? String(format: localized("%d 未讀"), unread) : "")
             .accessibilityIdentifier("library.rss")
+        }
+    }
+
+    /// AO3 镜像书库入口（阶段3）：内嵌 fa.html 页面，固定分组「AO3」。
+    private var ao3Section: some View {
+        LibrarySection(localized("AO3"), isLazy: false) { layout in
+            NavigationLink(value: ExploreNavigationRoute.ao3) {
+                ExploreEntryLabel(title: localized("AO3 書庫"), artwork: .symbol("books.vertical"), layout: layout)
+            }
+            .buttonStyle(ExploreTileButtonStyle())
+            .accessibilityLabel(localized("AO3 書庫"))
+            .accessibilityIdentifier("library.ao3")
         }
     }
 
