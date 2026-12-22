@@ -89,7 +89,7 @@ final class Ao3ProbeEngine {
         active.removeAll()
     }
 
-    func probeAll(_ mirrors: [Mirror]) async -> [Ao3ProbeResult] {
+    func probeAll(_ mirrors: [Ao3Mirror]) async -> [Ao3ProbeResult] {
         let semaphore = Ao3Semaphore(maxConcurrent)
         return await withTaskGroup(of: Ao3ProbeResult.self) { group in
             for mirror in mirrors where mirror.enabled {
@@ -110,7 +110,7 @@ final class Ao3ProbeEngine {
         }
     }
 
-    private func probe(mirror: Mirror) async -> Ao3ProbeResult {
+    private func probe(mirror: Ao3Mirror) async -> Ao3ProbeResult {
         guard let url = URL(string: mirror.baseUrl) else {
             return Ao3ProbeResult(mirrorId: mirror.id, status: .failed, reason: "地址无效", latencyMs: 0)
         }

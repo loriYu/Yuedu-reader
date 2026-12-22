@@ -2,9 +2,9 @@ import Foundation
 
 /// An AO3 mirror site the probe can check and the browser can open.
 ///
-/// Ported from the AO3Mirror standalone app (`Models.swift`); the storage and probe
-/// engine keep the same shapes so the mirror list and last-good selection carry over.
-struct Mirror: Identifiable, Codable, Equatable, Hashable, Sendable {
+/// Named `Ao3Mirror` (not `Mirror`) so it does not shadow Swift's standard-library
+/// reflection `Mirror` (`Mirror(reflecting:)`).
+struct Ao3Mirror: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: String
     var name: String
     var baseUrl: String
@@ -17,8 +17,8 @@ struct Mirror: Identifiable, Codable, Equatable, Hashable, Sendable {
     var lastStatus: String
     var latencyMs: Int
 
-    static func make(name: String, baseUrl: String, note: String = "") -> Mirror {
-        Mirror(
+    static func make(name: String, baseUrl: String, note: String = "") -> Ao3Mirror {
+        Ao3Mirror(
             id: UUID().uuidString,
             name: name,
             baseUrl: baseUrl,

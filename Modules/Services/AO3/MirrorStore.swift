@@ -7,7 +7,7 @@ import Combine
 /// `yd_ao3_` so they do not collide with the former standalone app's defaults.
 @MainActor
 final class MirrorStore: ObservableObject {
-    @Published var mirrors: [Mirror] = []
+    @Published var mirrors: [Ao3Mirror] = []
     @Published var sources: [MirrorSource] = []
     @Published var lastGoodMirrorId: String?
 
@@ -28,7 +28,7 @@ final class MirrorStore: ObservableObject {
 
     func load() {
         if let data = UserDefaults.standard.data(forKey: mirrorsKey),
-           let decoded = try? JSONDecoder().decode([Mirror].self, from: data) {
+           let decoded = try? JSONDecoder().decode([Ao3Mirror].self, from: data) {
             mirrors = decoded
         }
         if let data = UserDefaults.standard.data(forKey: sourcesKey),
@@ -62,19 +62,19 @@ final class MirrorStore: ObservableObject {
         save()
     }
 
-    func add(_ mirror: Mirror) {
+    func add(_ mirror: Ao3Mirror) {
         mirrors.append(mirror)
         save()
     }
 
-    func update(_ mirror: Mirror) {
+    func update(_ mirror: Ao3Mirror) {
         if let i = mirrors.firstIndex(where: { $0.id == mirror.id }) {
             mirrors[i] = mirror
             save()
         }
     }
 
-    func delete(_ mirror: Mirror) {
+    func delete(_ mirror: Ao3Mirror) {
         mirrors.removeAll { $0.id == mirror.id }
         save()
     }
@@ -85,12 +85,12 @@ final class MirrorStore: ObservableObject {
     }
 
     /// Backup/restore: replace the whole mirror list.
-    func replace(_ list: [Mirror]) {
+    func replace(_ list: [Ao3Mirror]) {
         mirrors = list
         save()
     }
 
-    func toggle(_ mirror: Mirror) {
+    func toggle(_ mirror: Ao3Mirror) {
         var m = mirror
         m.enabled.toggle()
         update(m)
@@ -98,17 +98,17 @@ final class MirrorStore: ObservableObject {
 
     private func seedDefaults() {
         mirrors = [
-            Mirror.make(name: "notfun", baseUrl: "https://notfun.one/"),
-            Mirror.make(name: "nlzq", baseUrl: "https://nlzq.one/"),
-            Mirror.make(name: "ao3-cn", baseUrl: "https://www.ao3-cn.com/"),
-            Mirror.make(name: "aoya.moe", baseUrl: "https://aoya.moe/"),
-            Mirror.make(name: "mera.moe", baseUrl: "https://mera.moe/"),
-            Mirror.make(name: "go3-cn.online", baseUrl: "https://go3-cn.online/"),
-            Mirror.make(name: "go3-cn.blog", baseUrl: "https://go3-cn.blog/"),
-            Mirror.make(name: "go3-cn.xyz", baseUrl: "https://go3-cn.xyz/"),
-            Mirror.make(name: "cn.ao33.site", baseUrl: "https://cn.ao33.site/"),
-            Mirror.make(name: "a.ao3mirror.top", baseUrl: "https://a.ao3mirror.top/"),
-            Mirror.make(name: "10wen", baseUrl: "https://www.10wen.eu/", note: "拾文下载，安卓直连源站")
+            Ao3Mirror.make(name: "notfun", baseUrl: "https://notfun.one/"),
+            Ao3Mirror.make(name: "nlzq", baseUrl: "https://nlzq.one/"),
+            Ao3Mirror.make(name: "ao3-cn", baseUrl: "https://www.ao3-cn.com/"),
+            Ao3Mirror.make(name: "aoya.moe", baseUrl: "https://aoya.moe/"),
+            Ao3Mirror.make(name: "mera.moe", baseUrl: "https://mera.moe/"),
+            Ao3Mirror.make(name: "go3-cn.online", baseUrl: "https://go3-cn.online/"),
+            Ao3Mirror.make(name: "go3-cn.blog", baseUrl: "https://go3-cn.blog/"),
+            Ao3Mirror.make(name: "go3-cn.xyz", baseUrl: "https://go3-cn.xyz/"),
+            Ao3Mirror.make(name: "cn.ao33.site", baseUrl: "https://cn.ao33.site/"),
+            Ao3Mirror.make(name: "a.ao3mirror.top", baseUrl: "https://a.ao3mirror.top/"),
+            Ao3Mirror.make(name: "10wen", baseUrl: "https://www.10wen.eu/", note: "拾文下载，安卓直连源站")
         ]
     }
 
