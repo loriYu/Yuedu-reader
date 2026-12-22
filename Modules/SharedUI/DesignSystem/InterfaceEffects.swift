@@ -143,7 +143,8 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
             // to replace the whole surface, so a pack carrying a plain white card
             // background (山风 - 春水漾) left 分組卡片 and every floating control opaque
             // white no matter how 毛玻璃 and 透明度 were set. The artwork now takes the
-            // plain fill's place over the glass and fades with 透明度 the same way.
+            // plain fill's place over the glass; the plain fill still fades with 透明度,
+            // while the imported background image stays at its own imageOpacity.
             if let cardLayer {
                 content
                     .background(
