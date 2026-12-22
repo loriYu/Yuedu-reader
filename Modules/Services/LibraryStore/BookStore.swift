@@ -1455,6 +1455,15 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         saveMeta()
     }
 
+    /// Attach (or clear) the AO3-only sidecar on a book. Optional and encoded only when
+    /// present, like `customIntro`; private marks arrive later from the fa bridge.
+    func setAo3Metadata(_ metadata: Ao3Metadata?, for bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        guard records[idx].ao3 != metadata else { return }
+        records[idx].ao3 = metadata
+        saveMeta()
+    }
+
     // MARK: Bookshelf Grouping
 
     var allGroups: [String] {
