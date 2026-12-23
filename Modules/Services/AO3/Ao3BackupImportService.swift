@@ -1,0 +1,100 @@
+import Foundation
+
+/// 旧独立 AO3Mirror App 备份包导入 fork：HTML 剥标签转 TXT → 落地 BookStore →
+/// 归固定 AO3 分组 → 回写 sidecar 元数据/私人标记/阅读进度。
+///
+/// 判重按标题 + 作者归一化（`WorkMatchKey`，NFKC/繁简/去标点空白），已存在则跳过；
+/// 包内重复条目也去重。FA 索引快照、镜像列表、投递/回收站状态不迁移。
+@MainActor
+final class Ao3BackupImportService {
+    /// 判重键：归一化后的标题与作者。
+    private struct MatchKey: Hashable {
+        let title: String
+        let author: String
+    }
+
+    struct Result {
+        let imported: Int
+        let skipped: Int
+    }
+
+    private let store: BookStore
+
+    init(store: BookStore) {
+        self.store = store
+    }
+
+    func importEnvelope(_ envelope: Ao3BackupEnvelope) -> Result {
+        var seen = Set<MatchKey>()
+        for book in store.books {
+            seen.insert(Self.key(title: book.title, author: book.author))
+        }
+
+        var imported = 0
+        var skipped = 0
+        for work in envelope.works {
+            let key = Self.key(title: work.title, author: work.author)
+            if seen.contains(key) {
+                skipped += 1
+                continue
+            }
+
+            do {
+                let plainText = work.html.strippedHTML
+                let book = try store.importWeb(
+                    content: plainText,
+                    title: work.title,
+                    author: work.author,
+                    sourceURL: work.sourceURL,
+                    format: .plainText
+                )
+                store.setGroup(Ao3ImportService.ao3GroupName, for: book.id)
+                store.setAo3Metadata(Self.metadata(work: work), for: book.id)
+                store.restoreBackupProgress(
+                    bookId: book.id,
+                    position: work.progressRatio,
+                    lastReadAt: work.lastReadAt
+                )
+                seen.insert(key)
+                imported += 1
+            } catch {
+                AppLogger.error("⟐ AO3 备份导入失败", error: error, context: ["title": work.title])
+                skipped += 1
+            }
+        }
+        return Result(imported: imported, skipped: skipped)
+    }
+
+    private static func key(title: String, author: String) -> MatchKey {
+        MatchKey(title: WorkMatchKey.title(title), author: WorkMatchKey.author(author))
+    }
+
+    /// 备份条目 → AO3 sidecar 元数据（含私人标记）；溯源/标签/标记逐字段透传。
+    private static func metadata(work: Ao3BackupWork) -> Ao3Metadata {
+        Ao3Metadata(
+            sourceMirror: work.sourceMirror,
+            sourceURL: work.sourceURL,
+            wordCount: work.wordCount,
+            chapterCount: work.chapterCount,
+            fandoms: work.fandoms,
+            relationships: work.relationships,
+            characters: work.characters,
+            generalTags: work.generalTags,
+            rating: work.rating,
+            warnings: work.warnings,
+            category: work.category,
+            language: work.language,
+            summary: work.summary,
+            series: work.series,
+            status: work.status,
+            fav: work.fav,
+            loved: work.loved,
+            reread: work.reread,
+            hidden: work.hidden,
+            mainPairOverride: work.mainPairOverride,
+            customTags: work.customTags,
+            note: work.note,
+            ending: work.ending
+        )
+    }
+}

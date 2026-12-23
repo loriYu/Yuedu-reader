@@ -14,22 +14,80 @@ struct Ao3ArchiveView: View {
     @State private var webView: WKWebView?
     /// 待唤起阅读器的书；fullScreenCover 直开原生阅读器。
     @State private var openBookId: UUID?
+    /// 旧 AO3 备份文件选择器。
+    @State private var showBackupPicker = false
+    /// 导入结果 / 错误提示文案。
+    @State private var backupMessage: String?
+    @State private var showBackupAlert = false
+    /// WebView 协调器：导入完成后重放一次作品注入，刷新当前 fa 页列表。
+    @State private var coordinator: Ao3ArchiveWebView.Coordinator?
 
     private var coverBinding: Binding<Bool> {
         Binding(get: { openBookId != nil }, set: { if !$0 { openBookId = nil } })
     }
 
     var body: some View {
-        Ao3ArchiveWebView(webView: $webView, store: store, onOpenBook: { openBookId = $0 })
+        Ao3ArchiveWebView(webView: $webView, coordinatorRef: $coordinator, store: store, onOpenBook: { openBookId = $0 })
             .navigationTitle("AO3")
             .navigationBarTitleDisplayMode(.inline)
             .ignoresSafeArea(edges: .bottom)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button("导入旧 AO3 备份") { showBackupPicker = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 18))
+                    }
+                    .accessibilityLabel("AO3 菜单")
+                }
+            }
+            .fileImporter(
+                isPresented: $showBackupPicker,
+                allowedContentTypes: [.zip, .json],
+                allowsMultipleSelection: false
+            ) { result in
+                handleBackupImport(result: result)
+            }
+            .alert("导入结果", isPresented: $showBackupAlert) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(backupMessage ?? "")
+            }
             .fullScreenCover(isPresented: coverBinding) {
                 if let id = openBookId {
                     BookReaderView(bookId: id)
                         .environmentObject(store)
                 }
             }
+    }
+
+    /// 读取所选备份文件，解析信封并批量入库；失败回显原因，不影响已入库书籍。
+    private func handleBackupImport(result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            backupMessage = error.localizedDescription
+            showBackupAlert = true
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let data = try Data(contentsOf: url)
+                guard let envelope = Ao3BackupDecoder.decode(data: data) else {
+                    backupMessage = "不是有效的旧 AO3 备份文件"
+                    showBackupAlert = true
+                    return
+                }
+                let result = Ao3BackupImportService(store: store).importEnvelope(envelope)
+                coordinator?.refreshWorks()
+                backupMessage = "导入 \(result.imported) 本，跳过 \(result.skipped) 本"
+                showBackupAlert = true
+            } catch {
+                backupMessage = "读取失败：\(error.localizedDescription)"
+                showBackupAlert = true
+            }
+        }
     }
 }
 
@@ -38,11 +96,13 @@ struct Ao3ArchiveView: View {
 /// 精简 fa 页 WebView：本地加载 fa.html，把 `faBridge` 消息分发到回调闭包。
 struct Ao3ArchiveWebView: UIViewRepresentable {
     @Binding var webView: WKWebView?
+    @Binding var coordinatorRef: Coordinator?
     let store: BookStore
     let onOpenBook: (UUID) -> Void
 
     func makeUIView(context: Context) -> WKWebView {
         let coordinator = context.coordinator
+        coordinatorRef = coordinator
         let cfg = WKWebViewConfiguration()
         // 默认持久存储，保留 IndexedDB 跨重启；与原仓行为一致。
         cfg.websiteDataStore = .default()
@@ -102,6 +162,11 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
         func attach(webView: WKWebView) {
             self.webView = webView
+        }
+
+        /// 导入新书后重放作品注入，刷新当前 fa 页列表。
+        func refreshWorks() {
+            injectWorks()
         }
 
         // MARK: WKNavigationDelegate

@@ -1054,6 +1054,19 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         readingGenres?.bookOpened(records[idx], metadata: importedMetadata, sources: .shared)
     }
 
+    /// 从旧 AO3 备份恢复阅读进度与上次阅读时间：一次写入 `currentPosition` 与
+    /// `lastOpenedDate`，避免多次落盘。位置夹紧到 0~1；时间为 nil 时不覆盖。
+    func restoreBackupProgress(bookId: UUID, position: Double?, lastReadAt: Date?) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        if let position {
+            records[idx].currentPosition = min(1.0, max(0.0, position))
+        }
+        if let lastReadAt {
+            records[idx].lastOpenedDate = lastReadAt
+        }
+        saveMeta()
+    }
+
     /// 從繼續閱讀移除 (unified library 5d-3c): out of 繼續閱讀 until the book is opened again.
     /// The shelf, its 最近閱讀 order and the book's progress are untouched.
     func removeFromContinueReading(bookId: UUID) {
