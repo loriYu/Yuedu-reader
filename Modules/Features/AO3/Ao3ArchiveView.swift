@@ -181,9 +181,9 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         private weak var webView: WKWebView?
         /// 原生固定壁纸层：钉在 WebView 后方，整屏铺满，不随 body 内容截断或跟随滚动。
-        private weak var bgImageView: UIImageView?
+        weak var bgImageView: UIImageView?
         /// 外层容器：兜底底色，壁纸未配置时透出主题纯色。
-        private weak var container: UIView?
+        weak var container: UIView?
         private let store: BookStore
         private let onOpenBook: (UUID) -> Void
 
