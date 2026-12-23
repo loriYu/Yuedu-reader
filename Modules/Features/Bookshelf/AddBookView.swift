@@ -131,7 +131,7 @@ struct FileImportTab: View {
             switch result {
             case .success(let urls):
                 guard !urls.isEmpty else { return }
-                import(urls: urls)
+                importLocalUrls(urls: urls)
             case .failure(let error):
                 errorMsg = error.localizedDescription
             }
@@ -144,7 +144,7 @@ struct FileImportTab: View {
     }
 
     /// Import a picked set through the shared local-book pipeline; failures surface in-line.
-    private func import(urls: [URL]) {
+    private func importLocalUrls(urls: [URL]) {
         isLoading = true
         errorMsg = nil
         completedCount = 0
