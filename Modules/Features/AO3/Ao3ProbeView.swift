@@ -128,6 +128,15 @@ struct Ao3ProbeView: View {
             }
             .environmentObject(store)
         }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    Ao3MirrorManageView(mirrorStore: mirrorStore)
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+            }
+        }
         .onDisappear {
             engine?.clear()
         }
