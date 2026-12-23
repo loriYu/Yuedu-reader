@@ -44,8 +44,14 @@ final class Ao3BackupImportService {
                 continue
             }
 
+            let raw = work.html ?? work.txt ?? ""
+            let plainText = raw.strippedHTML
+            guard !plainText.isEmpty else {
+                failures.append("\(work.title)：正文为空（备份无 html/txt 字段）")
+                continue
+            }
+
             do {
-                let plainText = work.html.strippedHTML
                 let book = try store.importWeb(
                     content: plainText,
                     title: work.title,

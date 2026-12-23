@@ -64,7 +64,9 @@ struct Ao3BackupWork: Codable {
     let note: String?
     let ending: String?
     /// 正文原始 HTML（保留 AO3 头部，便于剥标签后由 TXT 管线切章节）。
-    let html: String
+    /// 旧版备份把纯文本正文存在 `txt`，`html` 缺省；两者至少有一个。
+    let html: String?
+    let txt: String?
 }
 
 enum Ao3BackupDecoder {
