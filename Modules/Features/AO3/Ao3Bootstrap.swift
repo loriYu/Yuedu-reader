@@ -47,7 +47,7 @@ enum Ao3Bootstrap {
     """
 
     /// 把 CSS 包成 JS 模板字符串字面量（反引号），兜底转义反引号/反斜杠/`${`。
-    private static func cssTemplate(_ s: String) -> String {
+    static func cssTemplate(_ s: String) -> String {
         var esc = s.replacingOccurrences(of: "\\", with: "\\\\")
         esc = esc.replacingOccurrences(of: "`", with: "\\`")
         esc = esc.replacingOccurrences(of: "${", with: "\\${")

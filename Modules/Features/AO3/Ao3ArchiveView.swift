@@ -135,7 +135,10 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         return wv
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        // 主题 / 卡片设置变更后重放软件外壳 CSS，保证 WebView 跟上当前主题。
+        context.coordinator.applySoftwareThemeCSS()
+    }
 
     static func faHTMLURL() -> URL? {
         // 同步组打包时资源被平铺到 bundle 根目录（无 FicArchive 子目录），
@@ -151,6 +154,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         Coordinator(store: store, onOpenBook: onOpenBook)
     }
 
+    @MainActor
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         private weak var webView: WKWebView?
         private let store: BookStore
@@ -170,9 +174,85 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             injectWorks()
         }
 
+        // MARK: 软件主题外壳
+
+        /// 把软件当前主题色与书架卡片参数注入 FA 页，覆盖作品卡片与搜索面板外壳；
+        /// FA 内部标签 / 简介 / 排版生成不动。FA 自定义主题仍优先覆盖本默认层。
+        private func applySoftwareThemeCSS() {
+            guard let wv = webView else { return }
+            let scheme = wv.traitCollection.userInterfaceStyle
+            let preset = AppearanceThemePreset.activeAppThemes.theme(for: scheme)
+            let settings = GlobalSettings.shared
+
+            let paper = preset?.appCardBackground ?? UIColor.secondarySystemGroupedBackground
+            let soft = preset?.appSecondaryBackground ?? UIColor.tertiarySystemBackground
+            let line = preset?.appSeparator ?? UIColor.separator
+            let ink = preset?.text ?? UIColor.label
+            let accent = preset?.accent ?? UIColor.tintColor
+            let bg = preset?.appPageBackground ?? UIColor.systemBackground
+
+            let fillOpacity = settings.bookshelfCardFillOpacity
+            let corner = settings.bookshelfCardCornerRadius
+            let padX = settings.bookshelfCardHorizontalPadding
+            let padY = settings.bookshelfCardVerticalPadding
+            let layer = settings.customCardBackground?.layer(for: scheme)
+
+            let fillAlpha = 1 - fillOpacity
+            var bgImage: String?
+            if let fileName = layer?.imageFileName,
+               let data = AppearanceCardBackgroundImageStore.shared.fileData(fileName: fileName) {
+                let ext = (fileName as NSString).pathExtension.lowercased()
+                let mime = ext == "png" ? "image/png" : ext == "webp" ? "image/webp" : "image/jpeg"
+                bgImage = "data:\(mime);base64,\(data.base64EncodedString())"
+            }
+
+            let borderWidth = layer?.borderWidth ?? 0
+            let borderEnabled = layer?.borderEnabled ?? (borderWidth > 0)
+            let borderColor = (layer?.borderHex).map {
+                AppearanceThemePreset.hex($0, alpha: layer?.borderOpacity ?? 1)
+            } ?? line
+
+            var css = ""
+            css += ":root{--bg:\(bg.faCSS());--paper:\(paper.faCSS());--ink:\(ink.faCSS());--muted:\(ink.faCSS(alpha:0.62));--accent:\(accent.faCSS());--soft:\(soft.faCSS());--line:\(line.faCSS());}\n"
+
+            css += ".work,.panel{background-color:\(paper.faCSS(alpha: fillAlpha))!important;border-radius:\(corner)px!important;padding:\(padY)px \(padX)px!important;"
+            if let bgImage {
+                css += "background-image:url('\(bgImage)')!important;background-size:100% 100%;background-position:center;background-repeat:no-repeat;"
+            }
+            if borderEnabled && borderWidth > 0 {
+                css += "border:\(borderWidth)px solid \(borderColor.faCSS())!important;"
+            } else {
+                css += "border:0!important;"
+            }
+            css += "}\n"
+
+            // 压掉 FA 皮肤四角花藤与自带卡片底图，让位软件外壳。
+            css += ".work.a68-skin-target>.a69-card-background{display:none!important}\n"
+            css += ".work.a68-skin-target::before,.work.a68-skin-target::after{display:none!important}\n"
+            // 搜索 / 筛选输入框配色跟随软件次级面。
+            css += ".search input,.filters select,.filters input{background-color:\(soft.faCSS());border-color:\(line.faCSS());color:\(ink.faCSS());}\n"
+
+            let js = """
+            (function(){
+              try {
+                var old = document.getElementById('fa-software-theme');
+                if (old) old.remove();
+                var st = document.createElement('style');
+                st.id = 'fa-software-theme';
+                st.textContent = \(Ao3Bootstrap.cssTemplate(css));
+                (document.head || document.documentElement).appendChild(st);
+              } catch (e) {
+                try { window.webkit.messageHandlers.faBridge.postMessage({action:'diag',message:'software theme css: '+(e&&e.message)}); } catch(_){}
+              }
+            })();
+            """
+            wv.evaluateJavaScript(js)
+        }
+
         // MARK: WKNavigationDelegate
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            applySoftwareThemeCSS()
             injectWorks()
         }
 
@@ -348,5 +428,18 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             let cleaned = arr.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             return cleaned.isEmpty ? nil : cleaned
         }
+    }
+}
+
+private extension UIColor {
+    /// 转成 CSS `rgba(...)`；Display P3 越界分量先 clamp，避免 UInt32(负) 陷阱。
+    func faCSS(alpha: CGFloat = 1) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard getRed(&r, green: &g, blue: &b, alpha: &a) else {
+            return "rgba(255,255,255,\(alpha))"
+        }
+        let clamp: (CGFloat) -> CGFloat = { min(max($0, 0), 1) }
+        return String(format: "rgba(%.0f,%.0f,%.0f,%.2f)",
+                      clamp(r) * 255, clamp(g) * 255, clamp(b) * 255, clamp(a) * alpha)
     }
 }
