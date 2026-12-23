@@ -302,6 +302,12 @@ struct LibraryTabRoot: View {
             .buttonStyle(ExploreTileButtonStyle())
             .accessibilityLabel(localized("AO3 書庫"))
             .accessibilityIdentifier("library.ao3")
+            NavigationLink(value: ExploreNavigationRoute.ao3Probe) {
+                ExploreEntryLabel(title: localized("鏡像探測"), artwork: .symbol("magnifyingglass"), layout: layout)
+            }
+            .buttonStyle(ExploreTileButtonStyle())
+            .accessibilityLabel(localized("鏡像探測"))
+            .accessibilityIdentifier("library.ao3Probe")
         }
     }
 

@@ -95,6 +95,8 @@ private struct ExploreRouteDestinations: ViewModifier {
             RuleModuleRepositoryView(url: url)
         case .ao3:
             Ao3ArchiveView()
+        case .ao3Probe:
+            Ao3ProbeView()
         }
     }
 
