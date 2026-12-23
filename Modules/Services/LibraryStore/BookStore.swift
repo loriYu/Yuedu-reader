@@ -1503,6 +1503,8 @@ class BookStore: @MainActor ObservableObject, BookProvider {
     /// 重命名分組: every book in `group` moves to `newName`, trimmed. A name another group
     /// already has merges the two; an empty or unchanged one leaves the shelf as it is.
     func renameGroup(_ group: String, to newName: String) {
+        // 固定分组（AO3）保护：不可改名。
+        guard group != Ao3ImportService.ao3GroupName else { return }
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !group.isEmpty, !name.isEmpty, name != group else { return }
         setGroups(assignments(movingBooksOf: group, to: name))
@@ -1510,6 +1512,8 @@ class BookStore: @MainActor ObservableObject, BookProvider {
 
     /// 解散分組: the group's books stay on the shelf, in no group.
     func dissolveGroup(_ group: String) {
+        // 固定分组（AO3）保护：不可解散。
+        guard group != Ao3ImportService.ao3GroupName else { return }
         guard !group.isEmpty else { return }
         setGroups(assignments(movingBooksOf: group, to: ""))
     }

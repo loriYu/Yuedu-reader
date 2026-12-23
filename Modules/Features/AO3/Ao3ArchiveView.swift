@@ -1,21 +1,35 @@
 import SwiftUI
 import WebKit
 
-/// AO3 镜像书库页面（阶段3 切片 3A：骨架先行）。
+/// AO3 镜像书库页面。
 ///
-/// 内嵌本地打包的 `Resources/FicArchive/fa.html`，注册 `faBridge` 桥接。本轮只做：
-/// 页面加载、桥注册、`open / error / diag / faMeta / marksSync` 回调抛出；
-/// 落库（阶段2 链路）、唤起原生阅读器、标记回写分别在阶段4 / 阶段5 接。
-/// 壁纸缓存、皮肤 JSON 应用、批量删/并、备份恢复、Reeden 投递是旧独立 App 链路，本轮不搬。
+/// 内嵌本地打包的 `Resources/FicArchive/fa.html`，注册 `faBridge` 桥接。
+///
+/// 阶段4：把 BookStore 中固定 AO3 分组的已入库作品映射成前端 `works` 注入页面渲染；
+/// 卡片点击经 `open` 桥回传原生，唤起现有阅读器链路（`BookReaderView(bookId:)`）。
+/// 阶段5：开放 fa 页元数据编辑，`faMeta` / `marksSync` 回写 BookStore sidecar；
+/// AO3 分组在数据层锁定，不可改名/解散。
 struct Ao3ArchiveView: View {
-    /// 阶段4 接 open 落库时再持有；3A 骨架先让 WebView 挂起来。
+    @EnvironmentObject private var store: BookStore
     @State private var webView: WKWebView?
+    /// 待唤起阅读器的书；fullScreenCover 直开原生阅读器。
+    @State private var openBookId: UUID?
+
+    private var coverBinding: Binding<Bool> {
+        Binding(get: { openBookId != nil }, set: { if !$0 { openBookId = nil } })
+    }
 
     var body: some View {
-        Ao3ArchiveWebView(webView: $webView)
+        Ao3ArchiveWebView(webView: $webView, store: store, onOpenBook: { openBookId = $0 })
             .navigationTitle("AO3")
             .navigationBarTitleDisplayMode(.inline)
             .ignoresSafeArea(edges: .bottom)
+            .fullScreenCover(isPresented: coverBinding) {
+                if let id = openBookId {
+                    BookReaderView(bookId: id)
+                        .environmentObject(store)
+                }
+            }
     }
 }
 
@@ -24,6 +38,8 @@ struct Ao3ArchiveView: View {
 /// 精简 fa 页 WebView：本地加载 fa.html，把 `faBridge` 消息分发到回调闭包。
 struct Ao3ArchiveWebView: UIViewRepresentable {
     @Binding var webView: WKWebView?
+    let store: BookStore
+    let onOpenBook: (UUID) -> Void
 
     func makeUIView(context: Context) -> WKWebView {
         let coordinator = context.coordinator
@@ -43,6 +59,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         wv.isOpaque = false
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
+        wv.navigationDelegate = coordinator
 
         coordinator.attach(webView: wv)
 
@@ -69,14 +86,106 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         return candidates.compactMap { $0 }.first
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(store: store, onOpenBook: onOpenBook)
+    }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         private weak var webView: WKWebView?
+        private let store: BookStore
+        private let onOpenBook: (UUID) -> Void
+
+        init(store: BookStore, onOpenBook: @escaping (UUID) -> Void) {
+            self.store = store
+            self.onOpenBook = onOpenBook
+        }
 
         func attach(webView: WKWebView) {
             self.webView = webView
         }
+
+        // MARK: WKNavigationDelegate
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            injectWorks()
+        }
+
+        // MARK: 作品注入
+
+        /// 把 AO3 分组已入库作品映射成前端 `works` JSON，注入页面后切到「全部作品」渲染。
+        private func injectWorks() {
+            guard let wv = webView else { return }
+            let json = worksJSON()
+            let js = """
+            (function(){
+              try {
+                var works = \(json);
+                if (typeof state !== 'undefined' && state) { state.works = works; }
+                if (typeof navigate === 'function') { navigate('all'); }
+                else if (typeof render === 'function') { render(); }
+              } catch (e) {
+                try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'diag', message: 'inject works: ' + (e && e.message) }); } catch (_) {}
+              }
+            })();
+            """
+            wv.evaluateJavaScript(js)
+        }
+
+        /// 从 BookStore 取固定 AO3 分组的作品，映射为前端 work 对象数组（JSON）。
+        private func worksJSON() -> String {
+            let works = store.books
+                .filter { $0.group == Ao3ImportService.ao3GroupName }
+                .map { book -> [String: Any] in
+                    let m = book.ao3
+                    let version: [String: Any] = [
+                        "title": book.title,
+                        "authors": splitAuthors(book.author),
+                        "language": m?.language ?? "zh",
+                        "relationships": m?.relationships ?? [],
+                        "fandoms": m?.fandoms ?? [],
+                        "characters": m?.characters ?? [],
+                        "tags": m?.generalTags ?? [],
+                        "warnings": m?.warnings ?? [],
+                        "category": m?.category ?? [],
+                        "summary": m?.summary ?? book.customIntro ?? "",
+                        "chapters": m?.chapterCount ?? 0,
+                        "total": m?.chapterCount ?? 0,
+                        "words": m?.wordCount ?? 0,
+                        "complete": m?.status == "完结",
+                        "format": "TXT",
+                        "kind": "original",
+                        "filename": "\(book.title).txt",
+                        "path": "AO3",
+                        "hash": book.id.uuidString,
+                        "locations": ["AO3"],
+                        "rating": m?.rating ?? "",
+                        "aoId": ""
+                    ]
+                    return [
+                        "id": book.id.uuidString,
+                        "versions": [version],
+                        "status": "",
+                        "favorite": m?.fav ?? false,
+                        "loved": m?.loved ?? false,
+                        "reread": m?.reread ?? false,
+                        "hidden": m?.hidden ?? false,
+                        "ending": m?.ending ?? "",
+                        "note": m?.note ?? "",
+                        "customTags": m?.customTags ?? []
+                    ]
+                }
+            guard let data = try? JSONSerialization.data(withJSONObject: works, options: []),
+                  let str = String(data: data, encoding: .utf8) else { return "[]" }
+            return str
+        }
+
+        private func splitAuthors(_ raw: String) -> [String] {
+            raw.split { $0 == "," || $0 == "，" || $0 == "、" }
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        }
+
+        // MARK: 桥接消息
 
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
@@ -86,21 +195,37 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
             switch action {
             case "open":
-                // 阶段4：交 Ao3ImportService 下载入库并唤起原生阅读器。3A 骨架先记日志。
-                let file = body["file"] as? String ?? ""
-                AppLogger.info("⟐ AO3 点书(open) 占位", context: ["file": file])
+                // 卡片点击：前端回传 work id（= book.id.uuidString），原生唤起阅读器。
+                let idStr = body["id"] as? String ?? ""
+                guard let uuid = UUID(uuidString: idStr) else {
+                    AppLogger.info("⟐ AO3 点书(open) 标识无效", context: ["id": idStr])
+                    return
+                }
+                guard store.readingBook(id: uuid) != nil else {
+                    AppLogger.info("⟐ AO3 点书(open) 书不存在", context: ["id": idStr])
+                    return
+                }
+                onOpenBook(uuid)
+
+            case "faMeta":
+                // 标题/作者人工覆盖回写。
+                if let works = body["works"] as? [[String: Any]] {
+                    applyFaMeta(works)
+                }
+
+            case "marksSync":
+                // 私人标记 / 标签 / 简介等回写 sidecar。
+                if let works = body["works"] as? [[String: Any]] {
+                    applyMarks(works)
+                }
+
             case "error":
                 let text = body["message"] as? String ?? "未知错误"
                 AppLogger.error("⟐ AO3 fa 页错误", error: NSError(domain: "Ao3Archive", code: 0, userInfo: [NSLocalizedDescriptionKey: text]))
             case "diag":
                 let text = body["message"] as? String ?? "（无诊断内容）"
                 AppLogger.info("⟐ AO3 fa 诊断", context: ["message": text])
-            case "faMeta":
-                // 阶段5：faMeta 元数据回写 sidecar。
-                break
-            case "marksSync":
-                // 阶段5：私人标记回写 sidecar。
-                break
+
             case "delete", "bulkDelete", "bulkMerge", "bgImage", "deliver", "theme",
                  "faBackup", "faRestore":
                 // 旧独立 App 链路，本轮占位不处理。
@@ -108,6 +233,54 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             default:
                 break
             }
+        }
+
+        // MARK: 回写
+
+        /// 回写前端人工修改的书名/作者（保留其余 sidecar 字段）。
+        private func applyFaMeta(_ works: [[String: Any]]) {
+            for item in works {
+                guard let idStr = item["id"] as? String, let uuid = UUID(uuidString: idStr),
+                      let book = store.readingBook(id: uuid) else { continue }
+                let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let authors = (item["authors"] as? [String]) ?? []
+                let author = authors.map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: ", ")
+                store.updateBook(bookId: uuid, title: title, author: author.isEmpty ? book.author : author)
+            }
+        }
+
+        /// 回写前端标记/标签/简介等到 AO3 sidecar，溯源与字数章节等探测字段保留。
+        private func applyMarks(_ works: [[String: Any]]) {
+            for item in works {
+                guard let idStr = item["id"] as? String, let uuid = UUID(uuidString: idStr),
+                      let book = store.readingBook(id: uuid) else { continue }
+                var meta = book.ao3 ?? Ao3Metadata()
+                meta.relationships = asStringArray(item["relationships"])
+                meta.fandoms = asStringArray(item["fandoms"])
+                meta.characters = asStringArray(item["characters"])
+                meta.generalTags = asStringArray(item["tags"])
+                meta.warnings = asStringArray(item["warnings"])
+                meta.category = asStringArray(item["category"])
+                meta.summary = (item["summary"] as? String)?.isEmpty == false ? item["summary"] as? String : meta.summary
+                meta.rating = (item["rating"] as? String)?.isEmpty == false ? item["rating"] as? String : meta.rating
+                if let status = item["status"] as? String, !status.isEmpty { meta.status = status }
+                meta.customTags = asStringArray(item["customTags"])
+                meta.note = item["note"] as? String
+                meta.fav = item["favorite"] as? Bool
+                meta.loved = item["loved"] as? Bool
+                meta.reread = item["reread"] as? Bool
+                meta.hidden = item["hidden"] as? Bool
+                meta.ending = item["ending"] as? String
+                store.setAo3Metadata(meta, for: uuid)
+            }
+        }
+
+        private func asStringArray(_ value: Any?) -> [String]? {
+            guard let arr = value as? [String] else { return nil }
+            let cleaned = arr.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            return cleaned.isEmpty ? nil : cleaned
         }
     }
 }

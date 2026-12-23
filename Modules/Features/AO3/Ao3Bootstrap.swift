@@ -33,6 +33,9 @@ enum Ao3Bootstrap {
     body[data-a69-bg-system]::before{background-image:none !important}
     #fic-startup{display:none !important}
     body.fa-suspended *, body.fa-suspended *::before, body.fa-suspended *::after{animation:none !important;transition:none !important}
+    /* 内嵌后落空的本地导入/备份入口隐藏；主题与皮肤设置保留。 */
+    .global-import, button[data-nav="import"]{display:none !important}
+    #export,#full-export,#full-restore,#full-merge,#migrate,[data-pick="backup"]{display:none !important}
     """
 
     /// 侧边/品牌栏毛玻璃半透兜底。
@@ -186,6 +189,46 @@ enum Ao3Bootstrap {
               var mo = new MutationObserver(fixInputs);
               mo.observe(document.documentElement, { childList: true, subtree: true });
             } catch (e) {}
+
+            // 卡片点击改为回原生唤起阅读器，而不是打开前端内部详情弹窗。
+            try {
+              window.showWork = function (id) {
+                try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'open', id: String(id) }); } catch (_) {}
+              };
+            } catch (e) {}
+
+            // marksSync 收集器：前端编辑保存后由 persistWorkPatch 调用，回传全部作品元数据/标记。
+            globalThis.__faPostMarks = function () {
+              try {
+                var out = (typeof state !== 'undefined' && state && state.works) ? state.works : [];
+                var payload = out.map(function (w) {
+                  var v = (w.versions && w.versions[0]) || {};
+                  return {
+                    id: w.id,
+                    title: v.title || '',
+                    authors: (v.authors || []).slice(),
+                    relationships: (v.relationships || []).slice(),
+                    fandoms: (v.fandoms || []).slice(),
+                    characters: (v.characters || []).slice(),
+                    tags: (v.tags || []).slice(),
+                    warnings: (v.warnings || []).slice(),
+                    category: (v.category || []).slice(),
+                    summary: v.summary || '',
+                    rating: v.rating || '',
+                    status: v.complete === true ? '完结' : '连载',
+                    customTags: (w.customTags || []).slice(),
+                    note: w.note || '',
+                    favorite: !!w.favorite,
+                    loved: !!w.loved,
+                    reread: !!w.reread,
+                    hidden: !!w.hidden,
+                    ending: w.ending || ''
+                  };
+                });
+                window.webkit.messageHandlers.faBridge.postMessage({ action: 'marksSync', works: payload });
+              } catch (_) {}
+            };
+            window.__faPostMarks = globalThis.__faPostMarks;
           } catch (sb) { try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'error', message: 'endJS: ' + (sb && sb.message), detail: { source: 'endJS', name: (sb && sb.name) || '', stack: (sb && sb.stack) || '', target: '', filename: '', line: 0, col: 0 } }); } catch (_) {} }
         })();
         """
