@@ -1717,6 +1717,7 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         runtimeVariables: [String: String]? = nil,
         contentKind: OnlineBookContentKind? = nil,
         chapters: [OnlineChapterRef],
+        intro: String? = nil,
         isInBookshelf: Bool = true
     ) -> ReadingBook {
         var book = ReadingBook(
@@ -1732,6 +1733,9 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         book.bookInfoURL = bookInfoURL
         book.tocURL = tocURL
         book.runtimeVariables = runtimeVariables
+        if let intro = intro?.trimmingCharacters(in: .whitespacesAndNewlines), !intro.isEmpty {
+            book.sourceIntro = intro
+        }
         if !coverUrl.isEmpty { book.coverUrl = coverUrl }
         book.onlineChapters = chapters.map { chapter in
             var sanitized = chapter
@@ -2378,7 +2382,7 @@ class BookStore: @MainActor ObservableObject, BookProvider {
             let knownBook = OnlineBook(
                 name: snapshot.title,
                 author: snapshot.author,
-                intro: "",   // ReadingBook does not store an intro; nothing to preserve here
+                intro: "",   // Reader-written intro lives in customIntro; the source intro is carried to sourceIntro on commit
                 coverUrl: snapshot.coverUrl ?? "",
                 bookUrl: bookURL,
                 tocUrl: normalizedOnlineValue(snapshot.tocURL),
@@ -2666,6 +2670,8 @@ class BookStore: @MainActor ObservableObject, BookProvider {
                     updated.author = resolvedAuthor
                 }
             }
+            let resolvedIntro = normalizedOnlineValue(infoPackage.intro)
+            updated.sourceIntro = resolvedIntro.isEmpty ? nil : resolvedIntro
         }
         if plan.gainedChapters {
             updated.hasNewChapterUpdate = true

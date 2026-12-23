@@ -388,6 +388,12 @@ struct ReadingBook: Identifiable, Codable {
     /// for the reason `audioPlayMode` gives.
     var customIntro: String?
 
+    /// The description the book source fetched for this book (在线书源简介), kept separate from
+    /// `customIntro` so a source refresh never overwrites a reader-written description. Display
+    /// falls back to this when `customIntro` is empty. Optional and encoded only when present,
+    /// for the reason `audioPlayMode` gives.
+    var sourceIntro: String?
+
     /// Set on a book read through a module (module ecosystem M5b): its chapters are read by
     /// the module's `reading` rules. Such a book is online with no `bookSourceId`, which
     /// alone would make it a browser import. Optional and encoded only when present, for the
@@ -505,6 +511,7 @@ struct ReadingBook: Identifiable, Codable {
         ao3 = try c.decodeIfPresent(Ao3Metadata.self, forKey: .ao3)
         continueReadingHiddenAt = try c.decodeIfPresent(Date.self, forKey: .continueReadingHiddenAt)
         customIntro = try c.decodeIfPresent(String.self, forKey: .customIntro)
+        sourceIntro = try c.decodeIfPresent(String.self, forKey: .sourceIntro)
         module = try c.decodeIfPresent(ModuleBookReference.self, forKey: .module)
         versionOf = try c.decodeIfPresent(UUID.self, forKey: .versionOf)
         pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)
@@ -526,6 +533,7 @@ struct ReadingBook: Identifiable, Codable {
         case ao3
         case continueReadingHiddenAt
         case customIntro
+        case sourceIntro
         case module
         case versionOf
         case pinnedAt

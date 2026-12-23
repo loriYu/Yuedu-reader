@@ -334,6 +334,7 @@ struct ShelfWorkService {
         var runtimeVariables: [String: String]?
         var contentKind: OnlineBookContentKind?
         var chapters: [OnlineChapterRef]
+        var intro: String? = nil
     }
 
     enum Outcome {
@@ -424,7 +425,7 @@ struct ShelfWorkService {
             name: copy.name, author: copy.author, sourceId: copy.sourceId,
             bookInfoURL: copy.bookInfoURL, tocURL: copy.tocURL, coverUrl: copy.coverUrl,
             runtimeVariables: copy.runtimeVariables, contentKind: copy.contentKind,
-            chapters: copy.chapters
+            chapters: copy.chapters, intro: copy.intro
         )
         return .added(book)
     }
@@ -444,7 +445,7 @@ struct ShelfWorkService {
             name: copy.name, author: copy.author, sourceId: copy.sourceId,
             bookInfoURL: copy.bookInfoURL, tocURL: copy.tocURL, coverUrl: copy.coverUrl,
             runtimeVariables: copy.runtimeVariables, contentKind: copy.contentKind,
-            chapters: copy.chapters, isInBookshelf: false
+            chapters: copy.chapters, intro: copy.intro, isInBookshelf: false
         )
     }
 

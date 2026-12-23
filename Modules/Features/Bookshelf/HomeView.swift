@@ -1564,8 +1564,16 @@ struct EditBookSheet: View {
                     } footer: {
                         // The field holds only the reader's own text, so it is empty for a book
                         // whose page does show a description; this says where that one comes from.
-                        Text(localized("留空時顯示書本或來源提供的簡介。"))
-                            .dsSectionFooter()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(localized("留空時顯示書本或來源提供的簡介。"))
+                                .dsSectionFooter()
+                            if introInput.isEmpty, let source = book.sourceIntro?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty {
+                                Text(ReaderHTMLUtilities.displayText(fromHTMLFragment: source))
+                                    .font(DSFont.caption)
+                                    .foregroundColor(DSColor.textSecondary)
+                                    .multilineTextAlignment(.leading)
+                            }
+                        }
                     }
                     .interfaceSectionSurface()
                     Section(header: Text(localized("閱讀進度")).foregroundStyle(DSColor.textSecondary)) {
@@ -1995,6 +2003,14 @@ struct BookRow: View {
         )
     }
 
+    private var displayIntro: String? {
+        for candidate in [book.customIntro, book.sourceIntro] {
+            guard let s = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { continue }
+            return s
+        }
+        return nil
+    }
+
     private var rowContent: some View {
         HStack(alignment: .top, spacing: 12) {
             Group {
@@ -2017,6 +2033,14 @@ struct BookRow: View {
                         .font(DSFont.footnote)
                         .foregroundColor(DSColor.textSecondary)
                         .lineLimit(1)
+                }
+
+                if let intro = displayIntro {
+                    Text(ReaderHTMLUtilities.displayText(fromHTMLFragment: intro))
+                        .font(DSFont.caption)
+                        .foregroundColor(DSColor.textSecondary)
+                        .lineLimit(2)
+                        .truncationMode(.tail)
                 }
 
                 if let latest = book.latestChapterDisplayTitle {

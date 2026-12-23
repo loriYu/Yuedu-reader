@@ -1020,7 +1020,8 @@ struct OnlineBookView: View {
             runtimeVariables: tocRuntimeVariables
                 ?? detailInfo?.runtimeVariables
                 ?? currentBook.runtimeVariables,
-            chapters: chapters
+            chapters: chapters,
+            intro: currentBook.intro
         )
     }
 
