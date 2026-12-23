@@ -226,7 +226,7 @@ private struct AppearanceCardArtwork: View {
                     // 用户主动导入的背景图始终按自身不透明度显示，不被玻璃透明度压透明。
                     .opacity(layer.imageOpacity)
             }
-            let borderVisible = (layer.borderEnabled ?? layer.borderWidth > 0) && layer.borderWidth > 0
+            let borderVisible = (layer.borderEnabled ?? (layer.borderWidth > 0)) && layer.borderWidth > 0
             if let borderHex = layer.borderHex, borderVisible {
                 Rectangle()
                     .strokeBorder(
