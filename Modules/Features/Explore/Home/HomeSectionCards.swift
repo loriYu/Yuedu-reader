@@ -738,22 +738,8 @@ struct HomeCompactReadingCard: View {
     /// Keeps the trailing edge clear for the ••• drawn over the card.
     var reservesMenuSpace = false
 
-    @Environment(\.colorSchemeContrast) private var contrast
-    /// The cover's average colour, once the cover has drawn.
-    @State private var coverColor: CoverTint.RGB?
-
     private var coverSize: CGSize {
         CGSize(width: coverWidth, height: coverWidth / DSLayout.discoverCoverAspectRatio)
-    }
-
-    /// The kind line's colour; the placeholder ground's grey until the cover has drawn.
-    private var line: CoverTint.RGB {
-        CoverTint.lightTint(for: coverColor ?? CoverTint.placeholder)
-    }
-
-    private var ground: Color {
-        guard let coverColor else { return DSColor.coverTintPlaceholder }
-        return CoverTint.background(for: coverColor, under: line, minimumContrast: contrast == .increased ? 7 : 4.5).color
     }
 
     var body: some View {
@@ -764,7 +750,6 @@ struct HomeCompactReadingCard: View {
         layout {
             HomeCardCover(cover: content.cover, title: content.title, author: content.author, size: coverSize)
                 .modifier(PublicLibraryCoverAnchor(id: content.publicLibraryBookID))
-                .environment(\.coverImageObserver, CoverTintObserver(tint: $coverColor))
                 // The cover and its inset set the card's height; the text centres against it
                 // and may run into the inset, as Apple Books' four lines do.
                 .padding(.vertical, stacksVertically ? 0 : inset)
@@ -773,27 +758,28 @@ struct HomeCompactReadingCard: View {
         .padding(.horizontal, inset)
         .padding(.vertical, stacksVertically ? inset : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ground, in: RoundedRectangle(cornerRadius: DSRadius.md, style: .continuous))
+        // Frosted glass that follows the light/dark theme, matching the detail-page cards.
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DSRadius.md, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: DSRadius.md, style: .continuous))
-        .animation(DSAnimation.standard, value: coverColor)
     }
 
     private var text: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(content.title)
                 .font(DSFont.subheadline.weight(.semibold).leading(.tight))
+                .foregroundStyle(DSColor.textPrimary)
                 .lineLimit(2)
             if !content.author.isEmpty {
                 Text(content.author)
                     .font(DSFont.subheadline.leading(.tight))
+                    .foregroundStyle(DSColor.textSecondary)
                     .lineLimit(1)
             }
             Text(content.kindAndDetail)
                 .font(DSFont.subheadline.leading(.tight))
-                .foregroundStyle(line.color)
+                .foregroundStyle(DSColor.textSecondary)
                 .lineLimit(1)
         }
-        .foregroundStyle(DSColor.textOnFixedFill)
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -980,6 +980,9 @@ struct BrowserPage: View {
                     showTOCSheet = true
                 }
             }
+        } else if Ao3WorkFetcher.isWorkDetail(browser.currentURL),
+                  let workURL = URL(string: browser.currentURL) {
+            importAO3Work(url: workURL)
         } else {
             browser.extractContentPayload { title, content, html in
                 guard content.count >= 200 else {
@@ -1004,6 +1007,22 @@ struct BrowserPage: View {
                     isExtracting = false
                     errorMsg = localized("儲存失敗：") + error.localizedDescription
                 }
+            }
+        }
+    }
+
+    /// AO3 作品页转码：抓取作品 HTML → 解析元数据 → 归入固定 AO3 分组并挂 sidecar，
+    /// 再打开原生阅读器。失败回显原因，已在架的同名作品由 saveBook 判重归并。
+    private func importAO3Work(url: URL) {
+        Task { @MainActor in
+            do {
+                let service = Ao3ImportService(store: store)
+                let book = try await service.importWork(url: url, webView: browser.webView)
+                isExtracting = false
+                readerPresentation = ReaderPresentation(id: book.id)
+            } catch {
+                isExtracting = false
+                errorMsg = localized("儲存失敗：") + error.localizedDescription
             }
         }
     }

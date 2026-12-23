@@ -53,6 +53,8 @@ struct FileImportTab: View {
     @EnvironmentObject var store: BookStore
     var onDismiss: () -> Void
     @State private var showFilePicker = false
+    /// 内部浏览本机 Documents 的选择器：绕开系统文件选择器，容器内也能读到 App 自己的沙盒目录。
+    @State private var showDocsPicker = false
     @State private var importTask: Task<Void, Never>?
     @State private var isLoading = false
     @State private var currentFile = ""
@@ -92,6 +94,23 @@ struct FileImportTab: View {
                 .accessibilityHint(localized("選取多本書籍"))
                 .disabled(isLoading)
 
+                // 容器/受限环境备选：直接枚举 App 自己的 Documents，不经过系统文件选择器。
+                Button {
+                    showDocsPicker = true
+                } label: {
+                    HStack(spacing: DSSpacing.md) {
+                        Image(systemName: "folder.open")
+                            .font(DSFont.fixed(size: 22)).foregroundColor(DSColor.accent)
+                        Text(localized("瀏覽本機文件（App 儲存目錄）"))
+                            .font(DSFont.subheadline).foregroundColor(DSColor.accent)
+                    }
+                    .frame(maxWidth: .infinity).padding(DSSpacing.lg)
+                    .background(DSColor.accentLight)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+
                 if isLoading {
                     ProgressView(value: Double(completedCount), total: Double(max(1, totalCount))) {
                         Text(currentFile).font(DSFont.caption).foregroundColor(DSColor.textSecondary)
@@ -112,33 +131,41 @@ struct FileImportTab: View {
             switch result {
             case .success(let urls):
                 guard !urls.isEmpty else { return }
-                isLoading = true
-                errorMsg = nil
-                completedCount = 0
-                totalCount = urls.count
-                importTask = Task { @MainActor in
-                    defer { isLoading = false }
-                    do {
-                        let imported = try await LocalBookImportService.importBooks(at: urls, store: store) { index, filename in
-                            completedCount = index
-                            currentFile = filename
-                        }
-                        completedCount = urls.count
-                        if imported.failures.isEmpty { onDismiss() }
-                        else { errorMsg = imported.failures.joined(separator: "\n") }
-                    } catch is CancellationError {
-                        // Completed imports remain on the shelf; no staged files
-                        // or uncommitted confirmation state outlive this view.
-                    } catch {
-                        errorMsg = error.localizedDescription
-                    }
-                }
+                import(urls: urls)
             case .failure(let error):
                 errorMsg = error.localizedDescription
             }
         }
+        .sheet(isPresented: $showDocsPicker, onDismiss: nil) {
+            DocumentsPickerSheet(store: store, onDismiss: { onDismiss() })
+        }
         .interactiveDismissDisabled(isLoading)
         .onDisappear { importTask?.cancel() }
+    }
+
+    /// Import a picked set through the shared local-book pipeline; failures surface in-line.
+    private func import(urls: [URL]) {
+        isLoading = true
+        errorMsg = nil
+        completedCount = 0
+        totalCount = urls.count
+        importTask = Task { @MainActor in
+            defer { isLoading = false }
+            do {
+                let imported = try await LocalBookImportService.importBooks(at: urls, store: store) { index, filename in
+                    completedCount = index
+                    currentFile = filename
+                }
+                completedCount = urls.count
+                if imported.failures.isEmpty { onDismiss() }
+                else { errorMsg = imported.failures.joined(separator: "\n") }
+            } catch is CancellationError {
+                // Completed imports remain on the shelf; no staged files
+                // or uncommitted confirmation state outlive this view.
+            } catch {
+                errorMsg = error.localizedDescription
+            }
+        }
     }
 
     static func stagedCopy(of url: URL) throws -> URL {
@@ -347,6 +374,128 @@ struct URLImportTab: View {
             format: .html
         )
         onDismiss()
+    }
+}
+
+// MARK: - 本机文件选择器（容器备选）
+
+/// 直接枚举 App 自己的 Documents 目录，绕开系统文件选择器。
+///
+/// LiveContainer 等受限环境里，系统 `.fileImporter` 常选不到容器外文件；这个选择器只读
+/// 本 App 沙盒内已落盘的书籍文件，点选后复用 `LocalBookImportService` 同一套入库链路。
+/// 已在架正本按 `contentFilename` 排除，避免把同一本书重复导入。
+struct DocumentsPickerSheet: View {
+    @EnvironmentObject var store: BookStore
+    var onDismiss: () -> Void
+
+    @State private var files: [URL] = []
+    @State private var selected: Set<URL> = []
+    @State private var isImporting = false
+    @State private var currentFile = ""
+    @State private var errorMsg: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if files.isEmpty {
+                    Text(localized("本機目錄中沒有可匯入的文件"))
+                        .font(DSFont.subheadline)
+                        .foregroundStyle(DSColor.textSecondary)
+                } else {
+                    ForEach(files, id: \.self) { url in
+                        Button {
+                            toggle(url)
+                        } label: {
+                            HStack(spacing: DSSpacing.md) {
+                                Image(systemName: selected.contains(url) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected.contains(url) ? DSColor.accent : DSColor.textTertiary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(url.deletingPathExtension().lastPathComponent)
+                                        .font(DSFont.subheadline)
+                                        .foregroundStyle(DSColor.textPrimary)
+                                        .lineLimit(2)
+                                    Text(url.pathExtension.uppercased())
+                                        .font(DSFont.caption)
+                                        .foregroundStyle(DSColor.textSecondary)
+                                }
+                            }
+                        }
+                        .disabled(isImporting)
+                    }
+                }
+            }
+            .navigationTitle(localized("瀏覽本機文件"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localized("取消")) { onDismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        importSelected()
+                    } label: {
+                        if isImporting { ProgressView() } else { Text(String(format: localized("匯入（%d）"), selected.count)) }
+                    }
+                    .disabled(selected.isEmpty || isImporting)
+                }
+            }
+            .onAppear(perform: loadFiles)
+            .safeAreaInset(edge: .bottom) {
+                if let errorMsg {
+                    Text(errorMsg)
+                        .font(DSFont.caption)
+                        .foregroundStyle(DSColor.destructive)
+                        .padding()
+                }
+            }
+        }
+    }
+
+    private func toggle(_ url: URL) {
+        if selected.contains(url) { selected.remove(url) } else { selected.insert(url) }
+    }
+
+    private func loadFiles() {
+        let docs = StorageLocations.documents
+        let known = Set(store.readingBooks.map(\.contentFilename))
+        let extensions = LocalBookImportService.supportedExtensions
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: docs,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        files = entries
+            .filter { url in
+                var isDir: ObjCBool = false
+                FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+                guard !isDir.boolValue else { return false }
+                let ext = url.pathExtension.lowercased()
+                return extensions.contains(ext) && !known.contains(url.lastPathComponent)
+            }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private func importSelected() {
+        guard !selected.isEmpty else { return }
+        isImporting = true
+        errorMsg = nil
+        Task { @MainActor in
+            defer { isImporting = false }
+            do {
+                let result = try await LocalBookImportService.importBooks(
+                    at: Array(selected), store: store
+                ) { _, filename in
+                    currentFile = filename
+                }
+                if result.failures.isEmpty {
+                    onDismiss()
+                } else {
+                    errorMsg = result.failures.joined(separator: "\n")
+                }
+            } catch {
+                errorMsg = error.localizedDescription
+            }
+        }
     }
 }
 
