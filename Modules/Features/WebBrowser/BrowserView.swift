@@ -1083,15 +1083,15 @@ struct BrowserPage: View {
     /// Wires the exported-file download callback to the importer. Kept separate so the
     /// generic browser never installs an AO3 handler.
     private func bindAO3DownloadCallback() {
-        browser.onDownloadedFile = { [weak self] fileURL, sourceURL in
+        browser.onDownloadedFile = { fileURL, sourceURL in
             Task { @MainActor in
-                await self?.importDownloadedFile(fileURL: fileURL, sourceURL: sourceURL)
+                await self.importDownloadedFile(fileURL: fileURL, sourceURL: sourceURL)
             }
         }
-        browser.onDownloadFailed = { [weak self] message in
+        browser.onDownloadFailed = { message in
             Task { @MainActor in
-                self?.saving = false
-                self?.ao3Error = "下载失败：" + message
+                self.saving = false
+                self.ao3Error = "下载失败：" + message
             }
         }
     }
@@ -1227,7 +1227,8 @@ struct BrowserPage: View {
 
     /// 书签按钮：优先找站点 HTML 导出链接并导航触发下载落盘；找不到则兜底存当前页。
     private func saveToLibrary() {
-        guard !saving, let webView = browser.webView else { return }
+        guard !saving else { return }
+        let webView = browser.webView
         saving = true
         let js = """
         (function(){
