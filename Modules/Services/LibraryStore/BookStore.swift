@@ -1477,6 +1477,58 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         saveMeta()
     }
 
+    // MARK: AO3 回收站 / 投递 / 进度
+
+    /// 移入可恢复回收站：只打标记、正文保留；`purgeTrashed` 才彻底删。
+    func markTrashed(_ trashed: Bool, bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else {
+            AppLogger.info("[AO3Trash] markTrash miss id=\(bookId.uuidString)")
+            return
+        }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        meta.trashedAt = trashed ? Date() : nil
+        records[idx].ao3 = meta
+        saveMeta()
+        AppLogger.info("[AO3Trash] markTrash=\(trashed) id=\(bookId.uuidString) title=\(records[idx].title)")
+    }
+
+    /// 彻底删除已在回收站的作品（正文 + 版本副本）。
+    func purgeTrashed(bookId: UUID) {
+        AppLogger.info("[AO3Trash] purge id=\(bookId.uuidString)")
+        delete(bookId: bookId)
+    }
+
+    /// 标记已投递到外部阅读器。
+    func markDelivered(bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        meta.deliveredAt = Date()
+        records[idx].ao3 = meta
+        saveMeta()
+        AppLogger.info("[AO3Deliver] markDelivered id=\(bookId.uuidString)")
+    }
+
+    /// 回填外部阅读器书号（Reeden 等）。
+    func setReedenId(_ id: String?, bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        let trimmed = id?.trimmingCharacters(in: .whitespacesAndNewlines)
+        meta.reedenId = (trimmed?.isEmpty == true) ? nil : trimmed
+        records[idx].ao3 = meta
+        saveMeta()
+        AppLogger.info("[AO3Deliver] setReedenId=\(meta.reedenId ?? "-") id=\(bookId.uuidString)")
+    }
+
+    /// 回写阅读进度与状态（位置由原生阅读器维护，这里对账到 sidecar）。
+    func setProgress(bookId: UUID, ratio: Double?, status: String?) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        meta.progressRatio = ratio
+        meta.readingStatus = status
+        records[idx].ao3 = meta
+        saveMeta()
+    }
+
     // MARK: Bookshelf Grouping
 
     var allGroups: [String] {

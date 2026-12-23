@@ -20,6 +20,8 @@ enum Ao3Bootstrap {
     .fa-meta{font-size:12px;color:var(--muted,#77776f);margin:2px 0 4px}
     .fa-del{color:#b3403a;border:0;background:none;font-size:13px;padding:4px 8px;cursor:pointer}
     .fa-deliver{color:#3f6f5f;border:0;background:none;font-size:13px;padding:4px 8px;cursor:pointer}
+    .workfooter [data-read-native]{background:transparent;color:var(--accent,#657b70);border:0;font-size:13px;padding:4px 8px;cursor:pointer}
+    .fa-progress-row span{font-size:12px;color:var(--muted,#77776f)}
     body{background:transparent !important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
     .shell,main,#view{background:transparent !important}
     #view{padding-bottom:112px !important}
@@ -229,7 +231,182 @@ enum Ao3Bootstrap {
               } catch (_) {}
             };
             window.__faPostMarks = globalThis.__faPostMarks;
+
+            // #312 卡片原生桥接：按钮(读原文/删除/投递)、进度条、精简 chip、点击委托。
+            \(bridgeScript)
           } catch (sb) { try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'error', message: 'endJS: ' + (sb && sb.message), detail: { source: 'endJS', name: (sb && sb.name) || '', stack: (sb && sb.stack) || '', target: '', filename: '', line: 0, col: 0 } }); } catch (_) {} }
+        })();
+        """
+    }
+
+    /// 卡片桥接 JS：扫描卡片挂按钮、画进度条、点击回传 open/delete/deliver。
+    /// 数据由原生 `injectWorks` 挂到 `window.__faProgress`（f=id, r=ratio, s=status, c=章, w=字）。
+    private static var bridgeScript: String {
+        """
+        (function(){
+          try {
+            function diag(p){ try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'diag', message: JSON.stringify(p) }); } catch (_) {} }
+            function cardFile(w){ var v=(w.versions||[])[0]||{}; return v.filename||v.path||''; }
+
+            var invLabels = { '待核对':1, '尚无中文译本':1, '仅有中文版':1, '已翻译':1, '中文原作':1, '未翻译':1 };
+            var statusLabels = { '未读':1, '想读':1, '在读':1, '已读':1, '弃文':1 };
+
+            function decorateCard(art){
+              var strip = art.querySelector('.length-strip');
+              if (strip) {
+                var main = strip.querySelector('.length-main');
+                if (main) main.style.display = 'none';
+                strip.querySelectorAll('span').forEach(function(sp){
+                  var t = sp.textContent || '';
+                  var idx = t.indexOf('：');
+                  if (idx >= 0) sp.textContent = t.slice(idx + 1);
+                });
+                if (!(strip.textContent || '').replace(/\\s/g, '')) strip.style.display = 'none';
+              }
+              art.querySelectorAll('.a69-status .chip').forEach(function(ch){
+                var t = (ch.textContent || '').trim();
+                if (t.indexOf('原作：') === 0 || t.indexOf('可用：') === 0) { ch.style.display = 'none'; return; }
+                if (t.indexOf('章') >= 0) { ch.style.display = 'none'; return; }
+                if (invLabels[t] || statusLabels[t]) { ch.style.display = 'none'; return; }
+              });
+            }
+
+            function ensureButtons(art){
+              var id = art.getAttribute('data-a65-work') || '';
+              var foot = art.querySelector('.workfooter');
+              if (!foot) return;
+              decorateCard(art);
+              if (!art.querySelector('[data-read-native]')) {
+                var b = document.createElement('button');
+                b.setAttribute('data-read-native', '1'); b.setAttribute('data-fa-id', id);
+                b.textContent = '读原文'; foot.prepend(b);
+              }
+              if (!art.querySelector('[data-del-native]')) {
+                var d = document.createElement('button');
+                d.setAttribute('data-del-native', '1'); d.setAttribute('data-fa-id', id);
+                d.className = 'fa-del'; d.textContent = '删除'; foot.append(d);
+              }
+              if (!art.querySelector('[data-deliver-native]')) {
+                var s = document.createElement('button');
+                s.setAttribute('data-deliver-native', '1'); s.setAttribute('data-fa-id', id);
+                s.className = 'fa-deliver'; s.textContent = '投递'; foot.append(s);
+              }
+            }
+
+            window.__faRenderProgress = function(){
+              var SKEL_SIG = 'skeleton';
+              var SKEL_HTML = '<div class="fa-progress-row"><span>…</span></div>' +
+                '<div class="fa-progress-track"><div class="fa-progress-fill" style="width:0%"></div></div>';
+              var map = {};
+              (window.__faProgress || []).forEach(function(p){ map[p.f] = p; });
+              var works = (typeof state !== 'undefined' && state && state.works) || [];
+              document.querySelectorAll('article.work').forEach(function(art){
+                var id = art.getAttribute('data-a65-work') || '';
+                var w = works.find(function(x){ return x.id === id; });
+                var old = art.querySelector('.fa-progress');
+                var oldMeta = art.querySelector('.fa-meta');
+                if (!w) { if (old) old.remove(); if (oldMeta) oldMeta.remove(); return; }
+                var p = map[w.id];
+
+                if (!p) {
+                  if (!oldMeta) {
+                    oldMeta = document.createElement('div'); oldMeta.className = 'fa-meta';
+                    var m0 = art.querySelector('.workfooter');
+                    if (m0) m0.before(oldMeta); else art.appendChild(oldMeta);
+                  }
+                  if (oldMeta.dataset.sig !== SKEL_SIG) { oldMeta.dataset.sig = SKEL_SIG; oldMeta.textContent = '…'; }
+                  if (!old) {
+                    old = document.createElement('div'); old.className = 'fa-progress';
+                    var f0 = art.querySelector('.workfooter');
+                    if (f0) f0.before(old); else art.appendChild(old);
+                  }
+                  if (old.dataset.sig !== SKEL_SIG) { old.dataset.sig = SKEL_SIG; old.innerHTML = SKEL_HTML; }
+                  return;
+                }
+
+                var metaParts = [];
+                if (p.c > 0) metaParts.push(p.c + ' 章');
+                if (p.w > 0) metaParts.push(p.w.toLocaleString() + ' 字');
+                if (metaParts.length) {
+                  if (!oldMeta) {
+                    oldMeta = document.createElement('div'); oldMeta.className = 'fa-meta';
+                    var mf = art.querySelector('.workfooter');
+                    if (mf) mf.before(oldMeta); else art.appendChild(oldMeta);
+                  }
+                  var metaSig = metaParts.join(' · ');
+                  if (oldMeta.dataset.sig !== metaSig) { oldMeta.dataset.sig = metaSig; oldMeta.textContent = metaSig; }
+                } else if (oldMeta) { oldMeta.remove(); }
+
+                if (!(p.r > 0.005)) {
+                  if (!old) {
+                    old = document.createElement('div'); old.className = 'fa-progress';
+                    var f1 = art.querySelector('.workfooter');
+                    if (f1) f1.before(old); else art.appendChild(old);
+                  }
+                  if (old.dataset.sig !== SKEL_SIG) { old.dataset.sig = SKEL_SIG; old.innerHTML = SKEL_HTML; }
+                  return;
+                }
+                if (!old) {
+                  old = document.createElement('div'); old.className = 'fa-progress';
+                  var f2 = art.querySelector('.workfooter');
+                  if (f2) f2.before(old); else art.appendChild(old);
+                }
+                var pct = Math.round(p.r * 100);
+                var label = p.s === 'finished' ? '已读完' : (p.s === 'reading' ? '在读' : '未读');
+                var sig = label + '|' + pct;
+                if (old.dataset.sig !== sig) {
+                  old.dataset.sig = sig;
+                  old.innerHTML =
+                    '<div class="fa-progress-row"><span>' + label + ' ' + pct + '%</span></div>' +
+                    '<div class="fa-progress-track"><div class="fa-progress-fill" style="width:' +
+                    (p.r * 100) + '%"></div></div>';
+                }
+              });
+            };
+
+            function scan(){
+              ['fa-native-css', 'fa-native-css-end'].forEach(function(id){
+                var s = document.getElementById(id);
+                if (s && s.parentNode) document.head.appendChild(s);
+              });
+              var cards = 0;
+              document.querySelectorAll('article.work').forEach(function(art){ cards++; ensureButtons(art); });
+              window.__faRenderProgress && window.__faRenderProgress();
+              diag({ scan: 'cards', cards: cards, progress: document.querySelectorAll('.fa-progress').length,
+                     buttons: document.querySelectorAll('[data-read-native]').length });
+            }
+
+            var raf = 0;
+            function schedule(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(scan); }
+            var host = document.getElementById('view') || document.body;
+            var obs = new MutationObserver(schedule);
+            obs.observe(host, { childList: true, subtree: true });
+            scan();
+
+            document.addEventListener('click', function(e){
+              var openBtn = e.target.closest('[data-read-native]');
+              var delBtn = e.target.closest('[data-del-native]');
+              var deliverBtn = e.target.closest('[data-deliver-native]');
+              var titleEl = e.target.closest('.workhead h3, .workhead h2, .workhead .title');
+              var art = e.target.closest('article.work');
+              var titleClick = !openBtn && !delBtn && !deliverBtn && titleEl && art;
+              if (!openBtn && !delBtn && !deliverBtn && !titleClick) return;
+              e.preventDefault(); e.stopPropagation();
+              var id = (openBtn || delBtn || deliverBtn)
+                ? (openBtn || delBtn || deliverBtn).getAttribute('data-fa-id')
+                : (art ? art.getAttribute('data-a65-work') : '');
+              var arr = (typeof state !== 'undefined' && state.works) || [];
+              var w = arr.find(function(x){ return x.id === id; });
+              if (!w) return;
+              var action = deliverBtn ? 'deliver' : ((openBtn || titleClick) ? 'open' : 'delete');
+              diag({ click: action, id: id });
+              window.webkit.messageHandlers.faBridge.postMessage({
+                action: action, id: id, file: cardFile(w), title: ((w.versions||[])[0]||{}).title || ''
+              });
+            }, true);
+          } catch (nb) {
+            try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'error', message: 'bridge: ' + (nb && nb.message), detail: { source: 'bridge', name: (nb && nb.name) || '', stack: (nb && nb.stack) || '', target: '', filename: '', line: 0, col: 0 } }); } catch (_) {}
+          }
         })();
         """
     }

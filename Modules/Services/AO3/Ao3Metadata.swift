@@ -42,10 +42,23 @@ struct Ao3Metadata: Codable, Equatable, Sendable {
     var note: String?
     var ending: String?
 
+    // MARK: 回收站 / 阅读进度 / 外部投递
+    /// 移入回收站时间；nil 表示在架。可恢复，彻底删除由 BookStore.purge 清正文。
+    var trashedAt: Date?
+    /// 阅读状态（finished/reading/want/unread/dropped）；缺失时按进度位置推断。
+    var readingStatus: String?
+    /// 阅读进度 0.0~1.0，与阅读器 currentPosition 对账。
+    var progressRatio: Double?
+    /// 已投递到外部阅读器时间；nil 表示未投递。
+    var deliveredAt: Date?
+    /// 外部阅读器回填的书号（Reeden 等），用于深链直达。
+    var reedenId: String?
+
     private enum CodingKeys: String, CodingKey {
         case sourceMirror, sourceURL, wordCount, chapterCount
         case fandoms, relationships, characters, generalTags, rating, warnings, category, language, summary, series, status
         case fav, loved, reread, hidden, mainPairOverride, customTags, note, ending
+        case trashedAt, readingStatus, progressRatio, deliveredAt, reedenId
     }
 
     init(sourceMirror: String? = nil, sourceURL: String? = nil,
@@ -57,7 +70,9 @@ struct Ao3Metadata: Codable, Equatable, Sendable {
          status: String? = nil,
          fav: Bool? = nil, loved: Bool? = nil, reread: Bool? = nil, hidden: Bool? = nil,
          mainPairOverride: String? = nil, customTags: [String]? = nil,
-         note: String? = nil, ending: String? = nil) {
+         note: String? = nil, ending: String? = nil,
+         trashedAt: Date? = nil, readingStatus: String? = nil,
+         progressRatio: Double? = nil, deliveredAt: Date? = nil, reedenId: String? = nil) {
         self.sourceMirror = sourceMirror
         self.sourceURL = sourceURL
         self.wordCount = wordCount
@@ -81,6 +96,11 @@ struct Ao3Metadata: Codable, Equatable, Sendable {
         self.customTags = customTags
         self.note = note
         self.ending = ending
+        self.trashedAt = trashedAt
+        self.readingStatus = readingStatus
+        self.progressRatio = progressRatio
+        self.deliveredAt = deliveredAt
+        self.reedenId = reedenId
     }
 
     init(from decoder: Decoder) throws {
@@ -108,6 +128,11 @@ struct Ao3Metadata: Codable, Equatable, Sendable {
         customTags = try c.decodeIfPresent([String].self, forKey: .customTags)
         note = try c.decodeIfPresent(String.self, forKey: .note)
         ending = try c.decodeIfPresent(String.self, forKey: .ending)
+        trashedAt = try c.decodeIfPresent(Date.self, forKey: .trashedAt)
+        readingStatus = try c.decodeIfPresent(String.self, forKey: .readingStatus)
+        progressRatio = try c.decodeIfPresent(Double.self, forKey: .progressRatio)
+        deliveredAt = try c.decodeIfPresent(Date.self, forKey: .deliveredAt)
+        reedenId = try c.decodeIfPresent(String.self, forKey: .reedenId)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -135,5 +160,10 @@ struct Ao3Metadata: Codable, Equatable, Sendable {
         try c.encodeIfPresent(customTags, forKey: .customTags)
         try c.encodeIfPresent(note, forKey: .note)
         try c.encodeIfPresent(ending, forKey: .ending)
+        try c.encodeIfPresent(trashedAt, forKey: .trashedAt)
+        try c.encodeIfPresent(readingStatus, forKey: .readingStatus)
+        try c.encodeIfPresent(progressRatio, forKey: .progressRatio)
+        try c.encodeIfPresent(deliveredAt, forKey: .deliveredAt)
+        try c.encodeIfPresent(reedenId, forKey: .reedenId)
     }
 }

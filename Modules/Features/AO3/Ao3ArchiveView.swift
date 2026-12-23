@@ -262,13 +262,17 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         private func injectWorks() {
             guard let wv = webView else { return }
             let json = worksJSON()
+            let prog = progressJSON()
             let js = """
             (function(){
               try {
                 var works = \(json);
+                var prog = \(prog);
                 if (typeof state !== 'undefined' && state) { state.works = works; }
+                window.__faProgress = prog;
                 if (typeof navigate === 'function') { navigate('all'); }
                 else if (typeof render === 'function') { render(); }
+                window.__faRenderProgress && window.__faRenderProgress();
               } catch (e) {
                 try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'diag', message: 'inject works: ' + (e && e.message) }); } catch (_) {}
               }
@@ -277,12 +281,15 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             wv.evaluateJavaScript(js)
         }
 
-        /// 从 BookStore 取固定 AO3 分组的作品，映射为前端 work 对象数组（JSON）。
+        /// 从 BookStore 取固定 AO3 分组的在架作品，映射为前端 work 对象数组（JSON）。
         private func worksJSON() -> String {
             let works = store.books
                 .filter { $0.group == Ao3ImportService.ao3GroupName }
+                .filter { $0.ao3?.trashedAt == nil }
                 .map { book -> [String: Any] in
                     let m = book.ao3
+                    let ratio = progressRatio(book)
+                    let status = readingStatus(book, ratio: ratio)
                     let version: [String: Any] = [
                         "title": book.title,
                         "authors": splitAuthors(book.author),
@@ -310,17 +317,55 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                     return [
                         "id": book.id.uuidString,
                         "versions": [version],
-                        "status": "",
+                        "status": status,
                         "favorite": m?.fav ?? false,
                         "loved": m?.loved ?? false,
                         "reread": m?.reread ?? false,
                         "hidden": m?.hidden ?? false,
                         "ending": m?.ending ?? "",
                         "note": m?.note ?? "",
-                        "customTags": m?.customTags ?? []
+                        "customTags": m?.customTags ?? [],
+                        "ratio": ratio,
+                        "trashed": false,
+                        "delivered": m?.deliveredAt != nil,
+                        "reedenId": m?.reedenId ?? ""
                     ]
                 }
             guard let data = try? JSONSerialization.data(withJSONObject: works, options: []),
+                  let str = String(data: data, encoding: .utf8) else { return "[]" }
+            return str
+        }
+
+        /// 进度 0~1：优先 sidecar 对账值，否则取阅读器当前位置。
+        private func progressRatio(_ book: ReadingBook) -> Double {
+            let raw = book.ao3?.progressRatio ?? book.currentPosition
+            return min(max(raw, 0), 1)
+        }
+
+        /// 阅读状态：sidecar 已存优先；否则按进度位置推断 finished/reading/unread。
+        private func readingStatus(_ book: ReadingBook, ratio: Double) -> String {
+            if let saved = book.ao3?.readingStatus, !saved.isEmpty { return saved }
+            if ratio >= 0.98 { return "finished" }
+            if ratio > 0.005 { return "reading" }
+            return "unread"
+        }
+
+        /// 注入进度条数据 `__faProgress`：f=id, r=ratio, s=status, c=章, w=字。
+        private func progressJSON() -> String {
+            let prog = store.books
+                .filter { $0.group == Ao3ImportService.ao3GroupName }
+                .filter { $0.ao3?.trashedAt == nil }
+                .map { book -> [String: Any] in
+                    let ratio = progressRatio(book)
+                    return [
+                        "f": book.id.uuidString,
+                        "r": ratio,
+                        "s": readingStatus(book, ratio: ratio),
+                        "c": book.ao3?.chapterCount ?? 0,
+                        "w": book.ao3?.wordCount ?? 0
+                    ]
+                }
+            guard let data = try? JSONSerialization.data(withJSONObject: prog, options: []),
                   let str = String(data: data, encoding: .utf8) else { return "[]" }
             return str
         }
@@ -353,6 +398,27 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 }
                 onOpenBook(uuid)
 
+            case "delete":
+                // 移入可恢复回收站：只打标记、正文保留；彻底删除走 BookStore.purgeTrashed。
+                let idStr = body["id"] as? String ?? ""
+                guard let uuid = UUID(uuidString: idStr) else {
+                    AppLogger.info("⟐ AO3 删除(delete) 标识无效", context: ["id": idStr])
+                    return
+                }
+                store.markTrashed(true, bookId: uuid)
+                refreshWorks()
+
+            case "bulkDelete":
+                // 批量移入回收站（前端批量选择回传 ids）。
+                let ids = (body["ids"] as? [String]) ?? []
+                let uuids = ids.compactMap { UUID(uuidString: $0) }
+                AppLogger.info("⟐ AO3 批量删除(bulkDelete) 数量=\(uuids.count)")
+                uuids.forEach { store.markTrashed(true, bookId: $0) }
+                if !uuids.isEmpty { refreshWorks() }
+
+            case "deliver":
+                deliverWork(body: body)
+
             case "faMeta":
                 // 标题/作者人工覆盖回写。
                 if let works = body["works"] as? [[String: Any]] {
@@ -372,8 +438,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 let text = body["message"] as? String ?? "（无诊断内容）"
                 AppLogger.info("⟐ AO3 fa 诊断", context: ["message": text])
 
-            case "delete", "bulkDelete", "bulkMerge", "bgImage", "deliver", "theme",
-                 "faBackup", "faRestore":
+            case "bulkMerge", "bgImage", "theme", "faBackup", "faRestore":
                 // 旧独立 App 链路，本轮占位不处理。
                 break
             default:
@@ -427,6 +492,34 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             guard let arr = value as? [String] else { return nil }
             let cleaned = arr.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             return cleaned.isEmpty ? nil : cleaned
+        }
+
+        /// 投递：取正文写临时 TXT → 系统分享面板 → 标记已投递。
+        /// 旧仓外链深链（reeden://）与书号回填 UI 留后续；本轮先打通分享与投递状态。
+        private func deliverWork(body: [String: Any]) {
+            let idStr = body["id"] as? String ?? ""
+            guard let uuid = UUID(uuidString: idStr),
+                  let book = store.readingBook(id: uuid) else {
+                AppLogger.info("⟐ AO3 投递(deliver) 标识无效或书不存在", context: ["id": idStr])
+                return
+            }
+            let raw = store.content(for: book)
+            let text = TXTExporter.plainText(from: raw)
+            guard !text.isEmpty else {
+                AppLogger.error("⟐ AO3 投递(deliver) 正文为空", error: NSError(domain: "Ao3Archive", code: 2, userInfo: ["id": idStr]))
+                return
+            }
+            let fileName = TXTExporter.safeFileName(title: book.title, author: book.author)
+            let tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+            do {
+                try text.write(to: tmpURL, atomically: true, encoding: .utf8)
+            } catch {
+                AppLogger.error("⟐ AO3 投递(deliver) 写临时文件失败", error: error)
+                return
+            }
+            AppLogger.info("⟐ AO3 投递(deliver) 准备分享 id=\(uuid.uuidString) chars=\(text.count) file=\(fileName)")
+            SystemShareSheet.present(fileURL: tmpURL)
+            store.markDelivered(bookId: uuid)
         }
     }
 }
