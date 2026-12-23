@@ -385,7 +385,7 @@ struct URLImportTab: View {
 /// 本 App 沙盒内已落盘的书籍文件，点选后复用 `LocalBookImportService` 同一套入库链路。
 /// 已在架正本按 `contentFilename` 排除，避免把同一本书重复导入。
 struct DocumentsPickerSheet: View {
-    @EnvironmentObject var store: BookStore
+    let store: BookStore
     var onDismiss: () -> Void
 
     @State private var files: [URL] = []
