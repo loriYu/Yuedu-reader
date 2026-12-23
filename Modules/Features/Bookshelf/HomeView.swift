@@ -1987,7 +1987,8 @@ struct BookRow: View {
                 }
             }
         }
-        .padding(12)
+        .padding(.horizontal, settings.bookshelfCardHorizontalPadding)
+        .padding(.vertical, settings.bookshelfCardVerticalPadding)
         .interfaceCardSurface(
             in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous),
             paintsCardArtwork: true
@@ -2426,7 +2427,8 @@ private struct BookshelfFolderRow: View {
                 }
             }
         }
-        .padding(12)
+        .padding(.horizontal, settings.bookshelfCardHorizontalPadding)
+        .padding(.vertical, settings.bookshelfCardVerticalPadding)
         .interfaceCardSurface(
             in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous),
             paintsCardArtwork: true

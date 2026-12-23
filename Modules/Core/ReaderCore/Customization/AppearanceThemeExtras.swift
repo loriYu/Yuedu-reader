@@ -31,6 +31,9 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
     var borderHex: UInt32?
     var borderWidth: Double
     var borderOpacity: Double
+    /// Independent border show/hide switch. Nil = fall back to whether `borderWidth > 0`
+    /// (older packs wrote no switch). Decoded nil on a layer that has no such key.
+    var borderEnabled: Bool?
 
     init(
         imageFileName: String? = nil,
@@ -44,7 +47,8 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
         fillOpacity: Double = 1,
         borderHex: UInt32? = nil,
         borderWidth: Double = 0,
-        borderOpacity: Double = 1
+        borderOpacity: Double = 1,
+        borderEnabled: Bool? = nil
     ) {
         self.imageFileName = imageFileName
         self.mode = mode
@@ -62,6 +66,7 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
         self.borderHex = borderHex.map { $0 & 0xFFFFFF }
         self.borderWidth = min(max(borderWidth, 0), 12)
         self.borderOpacity = min(max(borderOpacity, 0), 1)
+        self.borderEnabled = borderEnabled
     }
 
     /// Clamps a pair of opposing cap fractions into `0..<1` combined.
@@ -78,7 +83,7 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case imageFileName, mode, sliceTop, sliceLeft, sliceBottom, sliceRight
-        case imageOpacity, fillHex, fillOpacity, borderHex, borderWidth, borderOpacity
+        case imageOpacity, fillHex, fillOpacity, borderHex, borderWidth, borderOpacity, borderEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -105,7 +110,8 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
             fillOpacity: try c.decodeIfPresent(Double.self, forKey: .fillOpacity) ?? legacyFillOpacity,
             borderHex: try c.decodeIfPresent(UInt32.self, forKey: .borderHex),
             borderWidth: try c.decodeIfPresent(Double.self, forKey: .borderWidth) ?? 0,
-            borderOpacity: try c.decodeIfPresent(Double.self, forKey: .borderOpacity) ?? 1
+            borderOpacity: try c.decodeIfPresent(Double.self, forKey: .borderOpacity) ?? 1,
+            borderEnabled: try c.decodeIfPresent(Bool.self, forKey: .borderEnabled)
         )
     }
 }

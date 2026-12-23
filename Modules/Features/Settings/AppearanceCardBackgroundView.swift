@@ -44,6 +44,13 @@ struct AppearanceCardBackgroundView: View {
                         range: 0...1,
                         step: 0.05
                     )
+                    Picker(selection: modeBinding) {
+                        Text(localized("拉伸")).tag(AppearanceCardBackgroundLayer.Mode.stretch)
+                        Text(localized("9-Slice 拉伸")).tag(AppearanceCardBackgroundLayer.Mode.nineSlice)
+                    } label: {
+                        Text(localized("背景圖適配"))
+                            .foregroundStyle(DSColor.textPrimary)
+                    }
                 }
             }
 
@@ -71,17 +78,23 @@ struct AppearanceCardBackgroundView: View {
             }
 
             Section {
+                Toggle(isOn: borderEnabledBinding) {
+                    Text(localized("顯示邊框"))
+                        .foregroundStyle(DSColor.textPrimary)
+                }
                 ColorPicker(selection: borderColorBinding, supportsOpacity: false) {
                     Text(localized("邊框顏色"))
                         .foregroundStyle(DSColor.textPrimary)
                 }
+                .disabled(!borderEnabledBinding.wrappedValue)
                 SettingsSliderRow(
                     title: localized("邊框粗細"),
                     systemImage: "rectangle.inset.filled",
                     valueText: borderWidthText,
                     value: borderWidthBinding,
                     range: 0...12,
-                    step: 0.5
+                    step: 0.5,
+                    isEnabled: borderEnabledBinding.wrappedValue
                 )
                 SettingsSliderRow(
                     title: localized("邊框透明度"),
@@ -89,7 +102,8 @@ struct AppearanceCardBackgroundView: View {
                     valueText: opacityPercent(layer.borderOpacity),
                     value: borderOpacityBinding,
                     range: 0...1,
-                    step: 0.05
+                    step: 0.05,
+                    isEnabled: borderEnabledBinding.wrappedValue
                 )
             }
 
@@ -104,6 +118,28 @@ struct AppearanceCardBackgroundView: View {
                 )
             } footer: {
                 Text(localized("書架卡片外框的圓角，與封面裁切圓角分開。"))
+                    .dsSectionFooter()
+            }
+
+            Section {
+                SettingsSliderRow(
+                    title: localized("左右內邊距"),
+                    systemImage: "arrow.left.and.right",
+                    valueText: paddingText(settings.bookshelfCardHorizontalPadding),
+                    value: $settings.bookshelfCardHorizontalPadding,
+                    range: GlobalSettings.bookshelfCardPaddingRange,
+                    step: 1
+                )
+                SettingsSliderRow(
+                    title: localized("上下內邊距"),
+                    systemImage: "arrow.up.and.down",
+                    valueText: paddingText(settings.bookshelfCardVerticalPadding),
+                    value: $settings.bookshelfCardVerticalPadding,
+                    range: GlobalSettings.bookshelfCardPaddingRange,
+                    step: 1
+                )
+            } footer: {
+                Text(localized("卡片內容與邊緣的最小距離。"))
                     .dsSectionFooter()
             }
         }
@@ -225,6 +261,20 @@ struct AppearanceCardBackgroundView: View {
         )
     }
 
+    private var borderEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { layer.borderEnabled ?? (layer.borderWidth > 0) },
+            set: { newValue in updateLayer { $0.borderEnabled = newValue } }
+        )
+    }
+
+    private var modeBinding: Binding<AppearanceCardBackgroundLayer.Mode> {
+        Binding(
+            get: { layer.mode },
+            set: { newValue in updateLayer { $0.mode = newValue } }
+        )
+    }
+
     private var fillColorBinding: Binding<Color> {
         Binding(
             get: {
@@ -265,6 +315,10 @@ struct AppearanceCardBackgroundView: View {
 
     private var cornerRadiusText: String {
         String(format: "%d pt", Int(settings.bookshelfCardCornerRadius.rounded()))
+    }
+
+    private func paddingText(_ value: Double) -> String {
+        String(format: "%d pt", Int(value.rounded()))
     }
 
     // MARK: - Preview

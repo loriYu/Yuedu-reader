@@ -156,7 +156,22 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if usesFrostedGlass {
+        if paintsCardArtwork {
+            // 书架书籍卡片 / 分组行：不叠毛玻璃材料（壁纸清晰透出，不模糊）。
+            // 纯色底按「卡片底色透明度」滑杆走：滑杆值即底色透明度，1 = 全透。
+            // 可选背景图 artwork 叠在纯色底之上；边框由 layer 控制。
+            let fillAlpha = 1 - settings.bookshelfCardFillOpacity
+            if let cardLayer {
+                content
+                    .background(fill.opacity(fillAlpha), in: shape)
+                    .background(
+                        AppearanceCardArtwork(layer: cardLayer, paintOpacity: 1).clipShape(shape)
+                    )
+            } else {
+                content
+                    .background(fill.opacity(fillAlpha), in: shape)
+            }
+        } else if usesFrostedGlass {
             // Card artwork is the card's *paint*, not what the card is made of. It used
             // to replace the whole surface, so a pack carrying a plain white card
             // background (山风 - 春水漾) left 分組卡片 and every floating control opaque
@@ -211,7 +226,8 @@ private struct AppearanceCardArtwork: View {
                     // 用户主动导入的背景图始终按自身不透明度显示，不被玻璃透明度压透明。
                     .opacity(layer.imageOpacity)
             }
-            if let borderHex = layer.borderHex, layer.borderWidth > 0 {
+            let borderVisible = (layer.borderEnabled ?? layer.borderWidth > 0) && layer.borderWidth > 0
+            if let borderHex = layer.borderHex, borderVisible {
                 Rectangle()
                     .strokeBorder(
                         Color(uiColor: AppearanceThemePreset.hex(borderHex))

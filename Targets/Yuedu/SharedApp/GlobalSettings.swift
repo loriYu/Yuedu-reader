@@ -618,10 +618,14 @@ class GlobalSettings {
     /// Separate from the cover artwork's radius (`bookshelfCoverCornerRadius`).
     nonisolated static let bookshelfCardCornerRadiusRange: ClosedRange<Double> = 0...24
     static let defaultBookshelfCardCornerRadius: Double = 8
-    /// Opacity of the bookshelf card's own fill layer over the glass, 0...1.
-    /// Independent of the global 透明度 slider: only bookshelf cards read this.
+    /// 底色透明度 of the bookshelf card's own fill layer, 0...1. 0 = 完全不透实底,
+    /// 1 = 全透（只剩背景图/描边）. Independent of the global 透明度 slider: only bookshelf cards read this.
     nonisolated static let bookshelfCardFillOpacityRange: ClosedRange<Double> = 0...1
-    static let defaultBookshelfCardFillOpacity: Double = 0.85
+    static let defaultBookshelfCardFillOpacity: Double = 0.7
+    /// Content inset inside the bookshelf card, separate for horizontal and vertical.
+    nonisolated static let bookshelfCardPaddingRange: ClosedRange<Double> = 0...32
+    static let defaultBookshelfCardHorizontalPadding: Double = 12
+    static let defaultBookshelfCardVerticalPadding: Double = 12
     /// "默認" (classic) — the app's original look; also the fallback when a
     /// selected Pro theme becomes unavailable (entitlement lapse / deletion).
     nonisolated static let defaultAppearanceThemeID = AppearanceThemePreset.classicID
@@ -654,6 +658,8 @@ class GlobalSettings {
     private static let customCardBackgroundKey = "yd_custom_card_background"
     private static let bookshelfCardCornerRadiusKey = "yd_bookshelf_card_corner_radius"
     private static let bookshelfCardFillOpacityKey = "yd_bookshelf_card_fill_opacity"
+    private static let bookshelfCardHorizontalPaddingKey = "yd_bookshelf_card_horizontal_padding"
+    private static let bookshelfCardVerticalPaddingKey = "yd_bookshelf_card_vertical_padding"
     private static let globalFontPostScriptKey = "yd_global_font_postscript"
     private static let commentBubbleFollowsSourceSVGKey = "yd_comment_bubble_follows_source_svg"
     private static let commentBubblePresetModeKey = "yd_comment_bubble_preset_mode"
@@ -1572,6 +1578,27 @@ class GlobalSettings {
             }
         }
     }
+    /// Content inset inside the bookshelf card: horizontal (left/right) and vertical (top/bottom).
+    var bookshelfCardHorizontalPadding: Double {
+        didSet {
+            let clamped = Self.clampedBookshelfCardPadding(bookshelfCardHorizontalPadding)
+            if bookshelfCardHorizontalPadding != clamped {
+                bookshelfCardHorizontalPadding = clamped
+            } else {
+                UserDefaults.standard.set(clamped, forKey: Self.bookshelfCardHorizontalPaddingKey)
+            }
+        }
+    }
+    var bookshelfCardVerticalPadding: Double {
+        didSet {
+            let clamped = Self.clampedBookshelfCardPadding(bookshelfCardVerticalPadding)
+            if bookshelfCardVerticalPadding != clamped {
+                bookshelfCardVerticalPadding = clamped
+            } else {
+                UserDefaults.standard.set(clamped, forKey: Self.bookshelfCardVerticalPaddingKey)
+            }
+        }
+    }
     var appearanceUsesSeparateDarkTheme: Bool {
         didSet {
             UserDefaults.standard.set(appearanceUsesSeparateDarkTheme, forKey: Self.appearanceSeparateDarkThemeKey)
@@ -2067,6 +2094,10 @@ class GlobalSettings {
 
     nonisolated static func clampedBookshelfCardFillOpacity(_ value: Double) -> Double {
         min(max(value, bookshelfCardFillOpacityRange.lowerBound), bookshelfCardFillOpacityRange.upperBound)
+    }
+
+    nonisolated static func clampedBookshelfCardPadding(_ value: Double) -> Double {
+        min(max(value, bookshelfCardPaddingRange.lowerBound), bookshelfCardPaddingRange.upperBound)
     }
 
     func defaultCoverFileNames(for scheme: DefaultCoverScheme) -> [String] {
@@ -2791,6 +2822,14 @@ class GlobalSettings {
         bookshelfCardFillOpacity = Self.clampedBookshelfCardFillOpacity(
             (UserDefaults.standard.object(forKey: Self.bookshelfCardFillOpacityKey) as? Double)
             ?? Self.defaultBookshelfCardFillOpacity
+        )
+        bookshelfCardHorizontalPadding = Self.clampedBookshelfCardPadding(
+            (UserDefaults.standard.object(forKey: Self.bookshelfCardHorizontalPaddingKey) as? Double)
+            ?? Self.defaultBookshelfCardHorizontalPadding
+        )
+        bookshelfCardVerticalPadding = Self.clampedBookshelfCardPadding(
+            (UserDefaults.standard.object(forKey: Self.bookshelfCardVerticalPaddingKey) as? Double)
+            ?? Self.defaultBookshelfCardVerticalPadding
         )
         appearanceFollowsSystem =
             (UserDefaults.standard.object(forKey: Self.appearanceFollowsSystemKey) as? Bool)
