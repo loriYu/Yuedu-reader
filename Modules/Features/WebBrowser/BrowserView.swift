@@ -539,7 +539,7 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
         if name.isEmpty { name = "export.html" }
         let target = dir.appendingPathComponent(name)
         targetURLs[download] = target
-        sourceURLs[download] = response.url
+        sourceURLs[download] = response.url ?? target
         completionHandler(target)
     }
 
