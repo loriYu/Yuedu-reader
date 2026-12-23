@@ -15,7 +15,11 @@ final class Ao3BackupImportService {
 
     struct Result {
         let imported: Int
+        /// 标题+作者已在架，按判重跳过。
         let skipped: Int
+        /// 入库抛错（写文件 / 管线 / 元数据），与判重分开计数。
+        let failed: Int
+        let failures: [String]
     }
 
     private let store: BookStore
@@ -32,6 +36,7 @@ final class Ao3BackupImportService {
 
         var imported = 0
         var skipped = 0
+        var failures: [String] = []
         for work in envelope.works {
             let key = Self.key(title: work.title, author: work.author)
             if seen.contains(key) {
@@ -59,10 +64,10 @@ final class Ao3BackupImportService {
                 imported += 1
             } catch {
                 AppLogger.error("⟐ AO3 备份导入失败", error: error, context: ["title": work.title])
-                skipped += 1
+                failures.append("\(work.title)：\(error.localizedDescription)")
             }
         }
-        return Result(imported: imported, skipped: skipped)
+        return Result(imported: imported, skipped: skipped, failed: failures.count, failures: failures)
     }
 
     private static func key(title: String, author: String) -> MatchKey {

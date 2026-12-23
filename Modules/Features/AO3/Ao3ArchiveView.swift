@@ -85,7 +85,13 @@ struct Ao3ArchiveView: View {
                 }
                 let result = Ao3BackupImportService(store: store).importEnvelope(envelope)
                 coordinator?.refreshWorks()
-                backupMessage = "导入 \(result.imported) 本，跳过 \(result.skipped) 本"
+                var message = "导入 \(result.imported) 本，已在架跳过 \(result.skipped) 本"
+                if result.failed > 0 {
+                    message += "，失败 \(result.failed) 本"
+                    let shown = result.failures.prefix(3).joined(separator: "\n")
+                    message += "\n\(shown)"
+                }
+                backupMessage = message
                 showBackupAlert = true
             } catch {
                 backupMessage = "读取失败：\(error.localizedDescription)"
