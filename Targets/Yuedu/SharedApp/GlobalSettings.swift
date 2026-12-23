@@ -626,6 +626,9 @@ class GlobalSettings {
     nonisolated static let bookshelfCardPaddingRange: ClosedRange<Double> = 0...32
     static let defaultBookshelfCardHorizontalPadding: Double = 12
     static let defaultBookshelfCardVerticalPadding: Double = 12
+    /// 书架简介卡片摘要行数：0 = 全部显示（不截断），1...4 = 限定行数。
+    nonisolated static let bookshelfIntroLineLimitRange: ClosedRange<Int> = 0...4
+    static let defaultBookshelfIntroLineLimit: Int = 2
     /// "默認" (classic) — the app's original look; also the fallback when a
     /// selected Pro theme becomes unavailable (entitlement lapse / deletion).
     nonisolated static let defaultAppearanceThemeID = AppearanceThemePreset.classicID
@@ -660,6 +663,7 @@ class GlobalSettings {
     private static let bookshelfCardFillOpacityKey = "yd_bookshelf_card_fill_opacity"
     private static let bookshelfCardHorizontalPaddingKey = "yd_bookshelf_card_horizontal_padding"
     private static let bookshelfCardVerticalPaddingKey = "yd_bookshelf_card_vertical_padding"
+    private static let bookshelfIntroLineLimitKey = "yd_bookshelf_intro_line_limit"
     private static let globalFontPostScriptKey = "yd_global_font_postscript"
     private static let commentBubbleFollowsSourceSVGKey = "yd_comment_bubble_follows_source_svg"
     private static let commentBubblePresetModeKey = "yd_comment_bubble_preset_mode"
@@ -1599,6 +1603,17 @@ class GlobalSettings {
             }
         }
     }
+    /// 书架卡片摘要显示行数：0 = 全部，1...4 = 截断到对应行数。
+    var bookshelfIntroLineLimit: Int {
+        didSet {
+            let clamped = Self.clampedBookshelfIntroLineLimit(bookshelfIntroLineLimit)
+            if bookshelfIntroLineLimit != clamped {
+                bookshelfIntroLineLimit = clamped
+            } else {
+                UserDefaults.standard.set(clamped, forKey: Self.bookshelfIntroLineLimitKey)
+            }
+        }
+    }
     var appearanceUsesSeparateDarkTheme: Bool {
         didSet {
             UserDefaults.standard.set(appearanceUsesSeparateDarkTheme, forKey: Self.appearanceSeparateDarkThemeKey)
@@ -2098,6 +2113,10 @@ class GlobalSettings {
 
     nonisolated static func clampedBookshelfCardPadding(_ value: Double) -> Double {
         min(max(value, bookshelfCardPaddingRange.lowerBound), bookshelfCardPaddingRange.upperBound)
+    }
+
+    nonisolated static func clampedBookshelfIntroLineLimit(_ value: Int) -> Int {
+        min(max(value, bookshelfIntroLineLimitRange.lowerBound), bookshelfIntroLineLimitRange.upperBound)
     }
 
     func defaultCoverFileNames(for scheme: DefaultCoverScheme) -> [String] {
@@ -2830,6 +2849,10 @@ class GlobalSettings {
         bookshelfCardVerticalPadding = Self.clampedBookshelfCardPadding(
             (UserDefaults.standard.object(forKey: Self.bookshelfCardVerticalPaddingKey) as? Double)
             ?? Self.defaultBookshelfCardVerticalPadding
+        )
+        bookshelfIntroLineLimit = Self.clampedBookshelfIntroLineLimit(
+            (UserDefaults.standard.object(forKey: Self.bookshelfIntroLineLimitKey) as? Int)
+            ?? Self.defaultBookshelfIntroLineLimit
         )
         appearanceFollowsSystem =
             (UserDefaults.standard.object(forKey: Self.appearanceFollowsSystemKey) as? Bool)

@@ -2004,7 +2004,7 @@ struct BookRow: View {
     }
 
     private var displayIntro: String? {
-        for candidate in [book.customIntro, book.sourceIntro] {
+        for candidate in [book.customIntro, book.sourceIntro, book.ao3?.summary] {
             guard let s = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { continue }
             return s
         }
@@ -2039,7 +2039,7 @@ struct BookRow: View {
                     Text(ReaderHTMLUtilities.displayText(fromHTMLFragment: intro))
                         .font(DSFont.caption)
                         .foregroundColor(DSColor.textSecondary)
-                        .lineLimit(2)
+                        .lineLimit(settings.bookshelfIntroLineLimit == 0 ? nil : settings.bookshelfIntroLineLimit)
                         .truncationMode(.tail)
                 }
 

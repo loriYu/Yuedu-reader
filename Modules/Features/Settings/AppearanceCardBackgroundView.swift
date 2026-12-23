@@ -156,6 +156,22 @@ struct AppearanceCardBackgroundView: View {
                 Text(localized("卡片內容與邊緣的最小距離。"))
                     .dsSectionFooter()
             }
+
+            Section {
+                Picker(selection: $settings.bookshelfIntroLineLimit) {
+                    Text(localized("全部")).tag(0)
+                    Text("1").tag(1)
+                    Text("2").tag(2)
+                    Text("3").tag(3)
+                    Text("4").tag(4)
+                } label: {
+                    Text(localized("簡介行數"))
+                        .foregroundStyle(DSColor.textPrimary)
+                }
+            } footer: {
+                Text(localized("書架卡片上作品簡介顯示的行數；選「全部」則不截斷。"))
+                    .dsSectionFooter()
+            }
         }
         .softScrollEdges()
         .scrollContentBackground(.hidden)
