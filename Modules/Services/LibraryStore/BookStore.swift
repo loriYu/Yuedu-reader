@@ -1733,7 +1733,7 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         book.bookInfoURL = bookInfoURL
         book.tocURL = tocURL
         book.runtimeVariables = runtimeVariables
-        if let intro = intro?.trimmingCharacters(in: .whitespacesAndNewlines), !intro.isEmpty {
+        if let intro = Self.cleanedSourceIntro(intro) {
             book.sourceIntro = intro
         }
         if !coverUrl.isEmpty { book.coverUrl = coverUrl }
@@ -2670,7 +2670,7 @@ class BookStore: @MainActor ObservableObject, BookProvider {
                     updated.author = resolvedAuthor
                 }
             }
-            let resolvedIntro = normalizedOnlineValue(infoPackage.intro)
+            let resolvedIntro = Self.cleanedSourceIntro(infoPackage.intro) ?? ""
             updated.sourceIntro = resolvedIntro.isEmpty ? nil : resolvedIntro
         }
         if plan.gainedChapters {
@@ -3810,6 +3810,16 @@ class BookStore: @MainActor ObservableObject, BookProvider {
 
     nonisolated private static func normalizedOnlineValue(_ value: String?) -> String {
         value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    /// Source intro written to `sourceIntro`: strip markup, then drop the aggregated
+    /// novel-source server/account status block that prints above the real summary.
+    nonisolated private static func cleanedSourceIntro(_ intro: String?) -> String? {
+        guard let intro = intro?.trimmingCharacters(in: .whitespacesAndNewlines), !intro.isEmpty else { return nil }
+        let plain = ReaderHTMLUtilities.displayText(fromHTMLFragment: intro, preservingLineBreaks: true)
+        let stripped = OnlineBookDetailPresentationPolicy.stripAggregatedStatusBlocks(plain)
+        let result = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? nil : result
     }
 
     nonisolated private func normalizedOnlineValue(_ value: String?) -> String {
