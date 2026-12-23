@@ -1227,9 +1227,13 @@ struct BrowserPage: View {
 
     /// 书签按钮：优先找站点 HTML 导出链接并导航触发下载落盘；找不到则兜底存当前页。
     private func saveToLibrary() {
-        guard !saving else { return }
+        guard !saving else {
+            AppLogger.info("⟐ AO3 书签按钮点击（入库进行中，忽略重复点击）", context: ["url": browser.currentURL])
+            return
+        }
         let webView = browser.webView
         saving = true
+        AppLogger.info("⟐ AO3 书签按钮触发加入书架", context: ["url": browser.currentURL])
         let js = """
         (function(){
           var loc = location.href;
@@ -1250,6 +1254,7 @@ struct BrowserPage: View {
                 AppLogger.info("⟐ AO3 书签触发导出下载", context: ["url": exportURL.absoluteString])
                 webView.load(URLRequest(url: exportURL))
             } else {
+                AppLogger.info("⟐ AO3 书签未命中导出链接，转当前页兜底", context: ["mode": mode, "url": browser.currentURL])
                 self.fallbackSaveCurrent(fallback: mode != "current")
             }
         }

@@ -37,6 +37,7 @@ final class Ao3ImportService {
     /// fixed AO3 group and attach the same sidecar.
     @discardableResult
     func importHTML(html: String, sourceURL: String) throws -> ReadingBook {
+        let started = Date()
         let parsed = Ao3MetaParser.parse(html: html, sourceURL: sourceURL)
 
         // Strip tags but keep block-level line breaks; the TXT pipeline then parses chapters.
@@ -52,7 +53,8 @@ final class Ao3ImportService {
 
         store.setGroup(Self.ao3GroupName, for: book.id)
         store.setAo3Metadata(parsed.meta, for: book.id)
-        AppLogger.info("⟐ AO3 入库完成", context: ["title": parsed.title, "author": parsed.author, "sourceURL": sourceURL, "bytes": plainText.count])
+        let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
+        AppLogger.info("⟐ AO3 入库完成", context: ["title": parsed.title, "author": parsed.author, "sourceURL": sourceURL, "bytes": plainText.count, "elapsedMs": elapsedMs])
         return book
     }
 }
