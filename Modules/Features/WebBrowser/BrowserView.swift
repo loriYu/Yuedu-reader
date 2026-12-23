@@ -526,7 +526,7 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
         _ download: WKDownload,
         decideDestinationUsing response: URLResponse,
         suggestedFilename: String,
-        completionHandler: @escaping (URL?) -> Void
+        completionHandler: @escaping @MainActor @Sendable (URL?) -> Void
     ) {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("export-downloads", isDirectory: true)
