@@ -381,7 +381,7 @@ private let extractChaptersJS = """
 """
 
 // MARK: - Browser State
-class BrowserState: NSObject, ObservableObject, WKNavigationDelegate {
+class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownloadDelegate {
     let webView: WKWebView
 
     @Published var isLoading = false
@@ -395,6 +395,30 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate {
     /// Whether the page is being asked for as a desktop browser. Per session, not persisted: it is
     /// an escape hatch for one stubborn site, not a global preference.
     @Published var usesDesktopSite = false
+
+    /// Called after an exported work file has been downloaded to disk. Arguments: local file URL,
+    /// original response URL. Wired by the AO3 probe-browser shell; nil for the generic browser.
+    var onDownloadedFile: ((URL, URL) -> Void)?
+    /// Called when an export download fails, so the shell can re-enable its save button.
+    var onDownloadFailed: ((String) -> Void)?
+
+    // MARK: Export-download bookkeeping (ported from AO3Mirror AppWebView)
+
+    /// Most recent main-frame response, captured for diagnostics when a document cannot be
+    /// scripted (code=4): mimeType / status / URL.
+    private(set) var lastMimeType = "?"
+    private(set) var lastStatus = 0
+    private(set) var lastResponseURL = ""
+    private var targetURLs: [WKDownload: URL] = [:]
+    private var sourceURLs: [WKDownload: URL] = [:]
+    private var downloadedKeys = Set<String>()
+
+    /// A site export file under `/downloads/` ending in `.html`/`.txt`.
+    private static func isExportDownload(_ url: URL) -> Bool {
+        let p = url.path
+        guard p.contains("/downloads/") else { return false }
+        return p.contains(".html") || p.contains(".txt")
+    }
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -454,6 +478,88 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate {
         preferences.preferredContentMode = SourceWebIdentity.contentMode(desktop: usesDesktopSite)
         preferences.allowsContentJavaScript = true
         decisionHandler(.allow, preferences)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        guard let http = navigationResponse.response as? HTTPURLResponse else {
+            decisionHandler(.allow)
+            return
+        }
+        lastMimeType = http.mimeType ?? "?"
+        lastStatus = http.statusCode
+        lastResponseURL = http.url?.absoluteString ?? ""
+        AppLogger.info("⟐ AO3 探测响应", context: ["mime": lastMimeType, "status": lastStatus, "url": lastResponseURL])
+
+        // Exported work file: route the response through WKDownload so it lands on disk,
+        // reusing this session's challenge cookie/ fingerprint; the importer reads the file
+        // instead of relying on the document being scriptable in the WebView.
+        if let respURL = http.url, Self.isExportDownload(respURL) {
+            let key = respURL.path
+            if downloadedKeys.contains(key) {
+                AppLogger.info("⟐ AO3 重复导出响应跳过落盘", context: ["url": lastResponseURL])
+                decisionHandler(.allow)
+                return
+            }
+            downloadedKeys.insert(key)
+            AppLogger.info("⟐ AO3 导出响应转下载器", context: ["url": lastResponseURL])
+            decisionHandler(.download)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        navigationResponse: WKNavigationResponse,
+        didBecome download: WKDownload
+    ) {
+        download.delegate = self
+    }
+
+    // MARK: - WKDownloadDelegate (exported file landing)
+
+    func download(
+        _ download: WKDownload,
+        decideDestinationUsing response: URLResponse,
+        suggestedFilename: String,
+        completionHandler: @escaping (URL?) -> Void
+    ) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("export-downloads", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // Clear leftovers from prior sessions/versions (incl. old incrementing-numbered copies).
+        if let leftovers = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for old in leftovers { try? FileManager.default.removeItem(at: old) }
+        }
+        var name = suggestedFilename
+        if name.isEmpty { name = "export.html" }
+        let target = dir.appendingPathComponent(name)
+        targetURLs[download] = target
+        sourceURLs[download] = response.url
+        completionHandler(target)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let fileURL = targetURLs[download] else {
+            AppLogger.error("⟐ AO3 下载完成但目标路径为空")
+            return
+        }
+        let sourceURL = sourceURLs[download] ?? fileURL
+        targetURLs[download] = nil
+        sourceURLs[download] = nil
+        AppLogger.info("⟐ AO3 导出落盘", context: ["file": fileURL.lastPathComponent, "url": sourceURL.absoluteString])
+        onDownloadedFile?(fileURL, sourceURL)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        targetURLs[download] = nil
+        sourceURLs[download] = nil
+        AppLogger.error("⟐ AO3 导出下载失败", context: ["error": error.localizedDescription])
+        onDownloadFailed?(error.localizedDescription)
     }
 
     func goBack() { webView.goBack() }
@@ -732,6 +838,9 @@ enum BrowserEntry: Hashable {
     case open(String)
     /// Opens the address and goes straight on to 轉碼閱讀 — a bookmark's 「直接轉碼閱讀」.
     case transcode(String)
+    /// Opened from the AO3 mirror probe screen. Shows the AO3 library shortcut and the
+    /// save-to-library bookmark button; other generic browser entries stay untouched.
+    case ao3Probe(String)
 }
 
 // MARK: - Browser page
@@ -757,6 +866,17 @@ struct BrowserPage: View {
         let id: UUID
     }
     @State private var readerPresentation: ReaderPresentation?
+
+    // MARK: AO3 probe-browser shell (portited from AO3Mirror ReaderScreen)
+    /// True only when this browser was opened from the AO3 probe screen.
+    private var isAO3Context: Bool {
+        if case .ao3Probe = entry { return true }
+        return false
+    }
+    @State private var showLibrary = false
+    @State private var saving = false
+    @State private var showSavedAlert = false
+    @State private var ao3Error: String?
 
     @State private var extractedChapters: [WebChapterItem] = []
     @State private var showTOCSheet = false
@@ -811,6 +931,31 @@ struct BrowserPage: View {
                         .labelStyle(.iconOnly)
                 }
             }
+            if isAO3Context {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 14) {
+                        Button {
+                            showLibrary = true
+                        } label: {
+                            Image(systemName: "books.vertical")
+                        }
+                        .accessibilityLabel("AO3 书库")
+                        Button {
+                            browser.reload()
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel("刷新")
+                        Button {
+                            saveToLibrary()
+                        } label: {
+                            Image(systemName: "bookmark.fill")
+                        }
+                        .disabled(saving)
+                        .accessibilityLabel("加入书架")
+                    }
+                }
+            }
         }
         .onAppear(perform: applyEntry)
         .onReceive(browser.$currentURL) { url in
@@ -832,6 +977,26 @@ struct BrowserPage: View {
         .fullScreenCover(item: $readerPresentation) { presentation in
             BookReaderView(bookId: presentation.id)
                 .environmentObject(store)
+        }
+        .fullScreenCover(isPresented: $showLibrary) {
+            NavigationStack {
+                Ao3ArchiveView()
+                    .environmentObject(store)
+            }
+        }
+        .alert("已存到书架", isPresented: $showSavedAlert) {
+            Button("好", role: .cancel) {}
+        }
+        .alert(
+            localized("操作失敗"),
+            isPresented: Binding(
+                get: { ao3Error != nil },
+                set: { if !$0 { ao3Error = nil } }
+            )
+        ) {
+            Button(localized("確定"), role: .cancel) {}
+        } message: {
+            Text(ao3Error ?? localized("操作失敗"))
         }
         .sheet(isPresented: $showTOCSheet, onDismiss: {
             guard let pending = pendingChapterStart else { return }
@@ -907,6 +1072,27 @@ struct BrowserPage: View {
             open(address)
         case .transcode(let address):
             open(address, transcodes: true)
+        case .ao3Probe(let address):
+            open(address)
+        }
+        if isAO3Context {
+            bindAO3DownloadCallback()
+        }
+    }
+
+    /// Wires the exported-file download callback to the importer. Kept separate so the
+    /// generic browser never installs an AO3 handler.
+    private func bindAO3DownloadCallback() {
+        browser.onDownloadedFile = { [weak self] fileURL, sourceURL in
+            Task { @MainActor in
+                await self?.importDownloadedFile(fileURL: fileURL, sourceURL: sourceURL)
+            }
+        }
+        browser.onDownloadFailed = { [weak self] message in
+            Task { @MainActor in
+                self?.saving = false
+                self?.ao3Error = "下载失败：" + message
+            }
         }
     }
 
@@ -1025,6 +1211,121 @@ struct BrowserPage: View {
                 errorMsg = localized("儲存失敗：") + error.localizedDescription
             }
         }
+    }
+
+    // MARK: AO3 书签入库（复刻旧仓 ReaderScreen）
+
+    private enum AO3SaveError: Error, LocalizedError {
+        case invalid, challenge
+        var errorDescription: String? {
+            switch self {
+            case .invalid: return "页面不是有效作品正文"
+            case .challenge: return "页面是反爬挑战占位（需启用 JS 绕过）"
+            }
+        }
+    }
+
+    /// 书签按钮：优先找站点 HTML 导出链接并导航触发下载落盘；找不到则兜底存当前页。
+    private func saveToLibrary() {
+        guard !saving, let webView = browser.webView else { return }
+        saving = true
+        let js = """
+        (function(){
+          var loc = location.href;
+          if (/\\/downloads\\//.test(loc) && /\\.html(\\?|$)/.test(loc)) { return { mode: 'current', href: '' }; }
+          var links = Array.from(document.querySelectorAll('a'));
+          var a = links.find(function(x){ return /\\/downloads\\//.test(x.href) && /\\.html(\\?|$)/.test(x.href); })
+               || links.find(function(x){ return x.textContent.trim().toLowerCase() === 'html' && /format=html|download/i.test(x.href); });
+          var isWork = document.querySelector('dl.tags, blockquote.userstuff, blockquote.summary')
+            || (document.querySelector('h1') && /by\\s+<a/i.test(document.body.innerHTML));
+          if (a) { return { mode: 'export', href: a.href }; }
+          return isWork ? { mode: 'current', href: '' } : { mode: 'none', href: '' };
+        })();
+        """
+        webView.evaluateJavaScript(js) { result, _ in
+            let dict = result as? [String: String]
+            let mode = dict?["mode"] ?? "none"
+            if mode == "export", let href = dict?["href"], !href.isEmpty, let exportURL = URL(string: href) {
+                AppLogger.info("⟐ AO3 书签触发导出下载", context: ["url": exportURL.absoluteString])
+                webView.load(URLRequest(url: exportURL))
+            } else {
+                self.fallbackSaveCurrent(fallback: mode != "current")
+            }
+        }
+    }
+
+    /// 兜底：读当前页 DOM（脚本世界→page world→原生会话），守卫通过后入库。
+    private func fallbackSaveCurrent(fallback: Bool) {
+        let webView = browser.webView
+        Task { @MainActor in
+            do {
+                var html = await Self.readCurrentHTML(webView)
+                if html.isEmpty, let url = URL(string: browser.currentURL) {
+                    let fetcher = Ao3WorkFetcher()
+                    html = try await fetcher.fetchWorkHTML(url: url, webView: webView)
+                }
+                guard Self.plausibleHTML(html) else { throw AO3SaveError.invalid }
+                guard !Self.isChallengeStub(html) else { throw AO3SaveError.challenge }
+                let service = Ao3ImportService(store: store)
+                _ = try service.importHTML(html: html, sourceURL: browser.currentURL)
+                saving = false
+                if !fallback { showSavedAlert = true }
+                AppLogger.info("⟐ AO3 兜底存当前作品页", context: ["url": browser.currentURL])
+            } catch {
+                saving = false
+                ao3Error = "未能获取页面内容：" + (error.localizedDescription)
+                AppLogger.error("⟐ AO3 兜底入库失败", context: ["error": error.localizedDescription, "url": browser.currentURL])
+            }
+        }
+    }
+
+    /// 导出文件落盘后读文件入库；守卫通过后归入固定 AO3 分组并挂 sidecar。
+    private func importDownloadedFile(fileURL: URL, sourceURL: URL) async {
+        do {
+            let html = try String(contentsOf: fileURL, encoding: .utf8)
+            guard Self.plausibleHTML(html) else { throw AO3SaveError.invalid }
+            guard !Self.isChallengeStub(html) else { throw AO3SaveError.challenge }
+            let service = Ao3ImportService(store: store)
+            _ = try service.importHTML(html: html, sourceURL: sourceURL.absoluteString)
+            saving = false
+            showSavedAlert = true
+            AppLogger.info("⟐ AO3 落盘文件入库完成", context: ["file": fileURL.lastPathComponent, "url": sourceURL.absoluteString])
+        } catch {
+            saving = false
+            ao3Error = "入库失败：" + error.localizedDescription
+            AppLogger.error("⟐ AO3 落盘入库失败", context: ["error": error.localizedDescription, "file": fileURL.path])
+        }
+    }
+
+    private static func readCurrentHTML(_ webView: WKWebView?) async -> String {
+        guard let webView else { return "" }
+        let first: String? = await withCheckedContinuation { cont in
+            webView.evaluateJavaScript("document.documentElement.outerHTML") { r, _ in
+                cont.resume(returning: r as? String)
+            }
+        }
+        if let first, !first.isEmpty { return first }
+        do {
+            let value = try await webView.callAsyncJavaScript(
+                "(function(){ return document.documentElement.outerHTML; })()",
+                arguments: [:], in: nil, contentWorld: .page
+            )
+            return value as? String ?? ""
+        } catch { return "" }
+    }
+
+    private static func plausibleHTML(_ html: String) -> Bool {
+        guard html.count > 40 else { return false }
+        let lower = html.lowercased()
+        return ["<html", "<body", "<div", "<article", "<p>", "<h1", "<dl", "<blockquote", "section"]
+            .contains { lower.contains($0) }
+    }
+
+    private static func isChallengeStub(_ html: String) -> Bool {
+        let lower = html.lowercased()
+        return ["请启用 javascript", "enable javascript", "javascript is disabled",
+                "刷新此页面", "refresh this page", "请启用浏览器"]
+            .contains { lower.contains($0) }
     }
 
     /// The condition the old floating 轉碼 button appeared under.

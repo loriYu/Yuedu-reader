@@ -28,7 +28,16 @@ final class Ao3ImportService {
     @discardableResult
     func importWork(url: URL, webView: WKWebView?) async throws -> ReadingBook {
         let html = try await fetcher.fetchWorkHTML(url: url, webView: webView)
-        let parsed = Ao3MetaParser.parse(html: html, sourceURL: url.absoluteString)
+        return try importHTML(html: html, sourceURL: url.absoluteString)
+    }
+
+    /// Import an already-held work-page HTML (e.g. an exported file downloaded to disk, or
+    /// a DOM read from the current page) straight into the BookStore. Shared by the
+    /// network fetch path and the probe-browser download callback so both file under the
+    /// fixed AO3 group and attach the same sidecar.
+    @discardableResult
+    func importHTML(html: String, sourceURL: String) throws -> ReadingBook {
+        let parsed = Ao3MetaParser.parse(html: html, sourceURL: sourceURL)
 
         // Strip tags but keep block-level line breaks; the TXT pipeline then parses chapters.
         let plainText = html.strippedHTML
@@ -37,12 +46,13 @@ final class Ao3ImportService {
             content: plainText,
             title: parsed.title,
             author: parsed.author,
-            sourceURL: url.absoluteString,
+            sourceURL: sourceURL,
             format: .plainText
         )
 
         store.setGroup(Self.ao3GroupName, for: book.id)
         store.setAo3Metadata(parsed.meta, for: book.id)
+        AppLogger.info("⟐ AO3 入库完成", context: ["title": parsed.title, "author": parsed.author, "sourceURL": sourceURL, "bytes": plainText.count])
         return book
     }
 }

@@ -124,7 +124,7 @@ struct Ao3ProbeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $openTarget) { target in
             NavigationStack {
-                BrowserPage(browser: browser, entry: .open(target.url.absoluteString))
+                BrowserPage(browser: browser, entry: .ao3Probe(target.url.absoluteString))
             }
             .environmentObject(store)
         }

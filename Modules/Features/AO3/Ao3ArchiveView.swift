@@ -110,7 +110,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
     let store: BookStore
     let onOpenBook: (UUID) -> Void
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> UIView {
         let coordinator = context.coordinator
         coordinatorRef = coordinator
         let cfg = WKWebViewConfiguration()
@@ -133,6 +133,19 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
         coordinator.attach(webView: wv)
 
+        // 外层容器：底置原生固定壁纸层，WebView 透明透出，壁纸不随内容截断/滚动。
+        let container = UIView()
+        let bgImageView = UIImageView()
+        bgImageView.contentMode = .scaleAspectFill
+        bgImageView.clipsToBounds = true
+        bgImageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(bgImageView)
+        wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(wv)
+        coordinator.container = container
+        coordinator.bgImageView = bgImageView
+        coordinator.applyWallpaper()
+
         if let url = Self.faHTMLURL() {
             // 允许读到父目录下的 rose/、skins/ 子资源。
             wv.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -141,11 +154,12 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         }
 
         DispatchQueue.main.async { self.webView = wv }
-        return wv
+        return container
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {
-        // 主题 / 卡片设置变更后重放软件外壳 CSS，保证 WebView 跟上当前主题。
+    func updateUIView(_ uiView: UIView, context: Context) {
+        // 主题 / 卡片设置变更后刷新壁纸并重放软件外壳 CSS，保证 WebView 跟上当前主题。
+        context.coordinator.applyWallpaper()
         context.coordinator.applySoftwareThemeCSS()
     }
 
@@ -166,6 +180,10 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         private weak var webView: WKWebView?
+        /// 原生固定壁纸层：钉在 WebView 后方，整屏铺满，不随 body 内容截断或跟随滚动。
+        private weak var bgImageView: UIImageView?
+        /// 外层容器：兜底底色，壁纸未配置时透出主题纯色。
+        private weak var container: UIView?
         private let store: BookStore
         private let onOpenBook: (UUID) -> Void
 
@@ -176,6 +194,26 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
         func attach(webView: WKWebView) {
             self.webView = webView
+        }
+
+        /// 把全局资源库页面背景图挂到原生固定层；无图时清空，透出容器兜底底色。
+        func applyWallpaper() {
+            guard let wv = webView, let container else { return }
+            let scheme = wv.traitCollection.userInterfaceStyle
+            let preset = AppearanceThemePreset.activeAppThemes.theme(for: scheme)
+            container.backgroundColor = preset?.appPageBackground ?? UIColor.systemBackground
+            let settings = GlobalSettings.shared
+            let slice = settings.resolvedPageBackgroundSlice(
+                for: .library, colorScheme: scheme == .dark ? .dark : .light
+            )
+            if let name = slice?.imageFileName,
+               let image = AppearancePageBackgroundImageStore.shared.image(fileName: name) {
+                bgImageView?.image = image
+                bgImageView?.alpha = CGFloat(slice?.imageOpacity ?? 1)
+            } else {
+                bgImageView?.image = nil
+                bgImageView?.alpha = 1
+            }
         }
 
         /// 导入新书后重放作品注入，刷新当前 fa 页列表。
@@ -216,41 +254,47 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 bgImage = "data:\(mime);base64,\(data.base64EncodedString())"
             }
 
-            // 页面壁纸：资源库/全局范围的背景图铺到 WebView 背景层，随卡片半透透出。
-            let pageSlice = settings.resolvedPageBackgroundSlice(
-                for: .library, colorScheme: scheme == .dark ? .dark : .light
-            )
-            var pageBg: String?
-            if let pName = pageSlice?.imageFileName,
-               let pData = AppearancePageBackgroundImageStore.shared.fileData(fileName: pName) {
-                let pExt = (pName as NSString).pathExtension.lowercased()
-                let pMime = pExt == "png" ? "image/png" : pExt == "webp" ? "image/webp" : "image/jpeg"
-                pageBg = "data:\(pMime);base64,\(pData.base64EncodedString())"
-            }
-
+            // 页面壁纸由原生固定层持有（applyWallpaper），body/#view 透明透出，不在 CSS 铺背景图。
             let borderWidth = layer?.borderWidth ?? 0
             let borderEnabled = layer?.borderEnabled ?? (borderWidth > 0)
             let borderColor = (layer?.borderHex).map {
                 AppearanceThemePreset.hex($0, alpha: layer?.borderOpacity ?? 1)
             } ?? line
 
-            // 卡片图适配：stretch 整幅铺满卡片；nineSlice 在 Web 端先居中裁切避免压扁（9-slice 切片复刻后置）。
+            // 卡片图适配：
+            //  - stretch：整幅图拉伸铺满卡片（100% 100%）。
+            //  - nineSlice：真九宫切片，border-image 切出四角/四边帽块固定不缩放、中心纸纹拉伸，
+            //    切片比例来自 layer（相对图尺寸的 0–1 分数）；切片全为 0 时回退居中裁切，避免整幅压扁。
+            let sliceTop = layer?.sliceTop ?? 0
+            let sliceRight = layer?.sliceRight ?? 0
+            let sliceBottom = layer?.sliceBottom ?? 0
+            let sliceLeft = layer?.sliceLeft ?? 0
+            let hasSlice = layer?.mode == .nineSlice &&
+                [sliceTop, sliceRight, sliceBottom, sliceLeft].contains { $0 > 0 }
             let cardFit = layer?.mode == .nineSlice ? "cover" : "100% 100%"
 
             var css = ""
             css += ":root{--bg:\(bg.faCSS());--paper:\(paper.faCSS());--ink:\(ink.faCSS());--muted:\(ink.faCSS(alpha:0.62));--accent:\(accent.faCSS());--soft:\(soft.faCSS());--line:\(line.faCSS());}\n"
 
-            css += "body,#view{background-color:\(bg.faCSS())!important;"
-            if let pageBg {
-                css += "background-image:url('\(pageBg)')!important;background-size:cover;background-position:center;background-repeat:no-repeat;"
-            }
-            css += "}\n"
+            css += "body,#view{background-color:transparent!important;background-image:none!important;}\n"
 
             css += ".work,.panel{background-color:\(paper.faCSS(alpha: fillAlpha))!important;border-radius:\(corner)px!important;padding:\(padY)px \(padX)px!important;"
             if let bgImage {
-                css += "background-image:url('\(bgImage)')!important;background-size:\(cardFit);background-position:center;background-repeat:no-repeat;"
+                if hasSlice {
+                    // 九宫切片：fill 保留中心块铺满内容区；stretch 拉伸中间纸纹，四角帽块不被拉粗/压扁。
+                    let slice = "\(sliceTop * 100)% \(sliceRight * 100)% \(sliceBottom * 100)% \(sliceLeft * 100)%"
+                    css += "border-image-source:url('\(bgImage)')!important;"
+                    css += "border-image-slice:\(slice) fill!important;"
+                    css += "border-image-width:1!important;border-image-outset:0!important;border-image-repeat:stretch!important;"
+                    css += "border-style:solid!important;border-width:12px!important;"
+                } else {
+                    css += "background-image:url('\(bgImage)')!important;background-size:\(cardFit);background-position:center;background-repeat:no-repeat;"
+                }
             }
-            if borderEnabled && borderWidth > 0 {
+            // 九切片图自带金边，不再叠加 fork 原生描边；stretch 模式保留独立描边开关。
+            if hasSlice {
+                css += "border-color:transparent!important;"
+            } else if borderEnabled && borderWidth > 0 {
                 css += "border:\(borderWidth)px solid \(borderColor.faCSS())!important;"
             } else {
                 css += "border:0!important;"
@@ -283,8 +327,42 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         // MARK: WKNavigationDelegate
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            applyWallpaper()
             applySoftwareThemeCSS()
+            seedBuiltinSkins()
             injectWorks()
+        }
+
+        /// 把 bundle 内置皮肤（档案卡）幂等种子进前端个人皮肤列表；已存在同名则不覆盖用户改动。
+        /// 兼容新信封 `{schema,version,skin}` 与旧信封 `{root,skins:[...]}`。
+        private func seedBuiltinSkins() {
+            guard let wv = webView else { return }
+            let candidates = [
+                Bundle.main.url(forResource: "FicArchive-Archive-Card", withExtension: "json", subdirectory: "FicArchive/skins"),
+                Bundle.main.url(forResource: "FicArchive-Archive-Card", withExtension: "json")
+            ]
+            guard let url = candidates.compactMap({ $0 }).first,
+                  let data = try? Data(contentsOf: url),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                AppLogger.info("⟐ 内置皮肤包未找到或解析失败")
+                return
+            }
+            let skinObject: Any
+            if let skins = root["skins"] as? [[String: Any]] {
+                skinObject = skins.first ?? [:]
+            } else if let skin = root["skin"] {
+                skinObject = skin
+            } else {
+                skinObject = root
+            }
+            guard let skinData = try? JSONSerialization.data(withJSONObject: skinObject, options: []),
+                  let skinJSON = String(data: skinData, encoding: .utf8) else { return }
+            let js = """
+            (function(){ try { if (window.ficA68SeedBuiltinSkin) { window.ficA68SeedBuiltinSkin(\(skinJSON)); } } catch(e){ try{ window.webkit.messageHandlers.faBridge.postMessage({action:'diag',message:'seed skin: '+(e&&e.message)}); }catch(_){} } })();
+            """
+            wv.evaluateJavaScript(js)
+            AppLogger.info("⟐ 内置皮肤种子已注入", context: ["file": url.lastPathComponent])
         }
 
         // MARK: 作品注入

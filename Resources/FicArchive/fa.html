@@ -14680,6 +14680,15 @@ const FicSkinAssets=(()=>{
  function skin(raw){raw=obj(raw);return {name:String(raw.name||'个人皮肤').slice(0,80),...(['light','dark'].includes(raw.theme)?{theme:raw.theme}:{}),display:formatDisplay(raw.display),appearance:appearance(raw.appearance)}}
  function skinsNow(){return (Array.isArray(state.settings.a68Skins)?state.settings.a68Skins:[]).map(skin)}
  globalThis.ficA73NormalizeSkin=skin;
+ // 内置皮肤种子：原生侧把 bundle 内皮肤对象传入，按名称幂等写入个人皮肤列表并持久化；已存在同名则不覆盖用户改动。
+ globalThis.ficA68SeedBuiltinSkin=async function(raw){
+  const norm=skin(raw);
+  await localStateEdit(next=>{
+   const old=Array.isArray(next.settings.a68Skins)?next.settings.a68Skins:[];
+   if(old.some(x=>x.name===norm.name)) return;
+   next.settings.a68Skins=[...old,norm];
+  });
+ };
  function fitText(s){return Array.from(s).length>4?8:Array.from(s).length>2?9:12}
  globalThis.ficA68Tile=(g,k,p,theme,a=appearanceNow())=>{const [sym,label,fallback]=specs[g].states[k],v=a.states[g+':'+k]||{},bg=p.badgeColors?.[theme]?.[g+':'+k]||fallback, text=v.text??sym,w=v.width??24,h=v.height??24,shape=v.shape||'rounded',width=shape==='circle'?h:shape==='pill'?Math.max(w,Math.round(h*1.5)):w,r=shape==='square'?0:shape==='circle'||shape==='pill'?999:v.radius??3;const cls=({rating:'rating',category:'category',warning:'warnings',complete:'iswip'})[g];return `<span class="a67-tile a68-tile ${cls} a68-${g}-${k}" data-a68-state="${g}:${k}" style="--tile-bg:${bg};--tile-ink:${v.ink||(a.skinExtras?.opacity?.[theme]?.badge<100?A69.inkFor(bg,'badge',theme,p):C.ink(bg))};--a68-w:${width}px;--a68-h:${h}px;--a68-r:${r}px;--a68-b:${v.borderWidth||0}px;--a68-bc:${v.border||C.ink(bg)};--a68-f:${fitText(text)}px" title="${esc(PublicLocale.t(specs[g].label)+': '+PublicLocale.t(label))}" aria-label="${esc(PublicLocale.t(specs[g].label)+': '+PublicLocale.t(label))}">${v.icon?`<img class="a68-icon" alt="${esc(PublicLocale.t(label))}" src="${v.icon}">`:esc(text)}</span>`};
  globalThis.ficA68Tiles=(st,p,theme,layout,a=appearanceNow())=>`<span class="a67-tiles required-tags ${layout==='horizontal'?'a67-horizontal':'a67-square'}" style="--a68-gap:${a.gap}px">${a.decoration?`<img class="a68-decoration" src="${a.decoration}" alt="">`:''}${groups.map(g=>`<span class="a68-badge-cell">${a.groupDecorations?.[g]?`<img class="a691-group-decoration" src="${a.groupDecorations[g]}" alt="">`: ''}${ficA68Tile(g,st[g],p,theme,a)}</span>`).join('')}</span>`;
