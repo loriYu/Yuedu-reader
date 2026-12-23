@@ -55,7 +55,10 @@ struct Ao3ArchiveView: View {
             } message: {
                 Text(backupMessage ?? "")
             }
-            .fullScreenCover(isPresented: coverBinding) {
+            .fullScreenCover(isPresented: coverBinding, onDismiss: {
+                // 阅读器退出后重放作品注入：进度位置已落库，卡片进度条/状态同步刷新。
+                coordinator?.refreshWorks()
+            }) {
                 if let id = openBookId {
                     BookReaderView(bookId: id)
                         .environmentObject(store)
@@ -171,6 +174,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
         /// 导入新书后重放作品注入，刷新当前 fa 页列表。
         func refreshWorks() {
+            AppLogger.info("⟐ AO3 返回阅读后重放作品注入，刷新进度/状态", context: ["books": store.books.count])
             injectWorks()
         }
 
@@ -206,18 +210,39 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 bgImage = "data:\(mime);base64,\(data.base64EncodedString())"
             }
 
+            // 页面壁纸：资源库/全局范围的背景图铺到 WebView 背景层，随卡片半透透出。
+            let pageSlice = settings.resolvedPageBackgroundSlice(
+                for: .library, colorScheme: scheme == .dark ? .dark : .light
+            )
+            var pageBg: String?
+            if let pName = pageSlice?.imageFileName,
+               let pData = AppearancePageBackgroundImageStore.shared.fileData(fileName: pName) {
+                let pExt = (pName as NSString).pathExtension.lowercased()
+                let pMime = pExt == "png" ? "image/png" : pExt == "webp" ? "image/webp" : "image/jpeg"
+                pageBg = "data:\(pMime);base64,\(pData.base64EncodedString())"
+            }
+
             let borderWidth = layer?.borderWidth ?? 0
             let borderEnabled = layer?.borderEnabled ?? (borderWidth > 0)
             let borderColor = (layer?.borderHex).map {
                 AppearanceThemePreset.hex($0, alpha: layer?.borderOpacity ?? 1)
             } ?? line
 
+            // 卡片图适配：stretch 整幅铺满卡片；nineSlice 在 Web 端先居中裁切避免压扁（9-slice 切片复刻后置）。
+            let cardFit = layer?.mode == .nineSlice ? "cover" : "100% 100%"
+
             var css = ""
             css += ":root{--bg:\(bg.faCSS());--paper:\(paper.faCSS());--ink:\(ink.faCSS());--muted:\(ink.faCSS(alpha:0.62));--accent:\(accent.faCSS());--soft:\(soft.faCSS());--line:\(line.faCSS());}\n"
 
+            css += "body,#view{background-color:\(bg.faCSS())!important;"
+            if let pageBg {
+                css += "background-image:url('\(pageBg)')!important;background-size:cover;background-position:center;background-repeat:no-repeat;"
+            }
+            css += "}\n"
+
             css += ".work,.panel{background-color:\(paper.faCSS(alpha: fillAlpha))!important;border-radius:\(corner)px!important;padding:\(padY)px \(padX)px!important;"
             if let bgImage {
-                css += "background-image:url('\(bgImage)')!important;background-size:100% 100%;background-position:center;background-repeat:no-repeat;"
+                css += "background-image:url('\(bgImage)')!important;background-size:\(cardFit);background-position:center;background-repeat:no-repeat;"
             }
             if borderEnabled && borderWidth > 0 {
                 css += "border:\(borderWidth)px solid \(borderColor.faCSS())!important;"
