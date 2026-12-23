@@ -178,7 +178,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
         /// 把软件当前主题色与书架卡片参数注入 FA 页，覆盖作品卡片与搜索面板外壳；
         /// FA 内部标签 / 简介 / 排版生成不动。FA 自定义主题仍优先覆盖本默认层。
-        private func applySoftwareThemeCSS() {
+        func applySoftwareThemeCSS() {
             guard let wv = webView else { return }
             let scheme = wv.traitCollection.userInterfaceStyle
             let preset = AppearanceThemePreset.activeAppThemes.theme(for: scheme)
