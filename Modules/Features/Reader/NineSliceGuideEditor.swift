@@ -158,7 +158,9 @@ enum NineSliceGuide: CaseIterable, Identifiable {
 
     func clamped(_ value: Double, partner: Double) -> Double {
         guard value.isFinite else { return 0 }
-        return min(max(value, 0), max(0, 1 - partner - Self.minimumCenter))
+        // 单边帽块与滑块/模型口径一致，钳到 0.49；对侧再至少留 minimumCenter 中心条带。
+        let upper = min(0.49, max(0, 1 - partner - Self.minimumCenter))
+        return min(max(value, 0), upper)
     }
 
     /// The line's offset in the editor, measured from the editor's own origin.

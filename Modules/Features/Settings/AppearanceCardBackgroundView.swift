@@ -433,16 +433,20 @@ private struct SliceEditorSheet: View {
 
     private var copy: AppearanceCardBackgroundLayer {
         var copy = layer
-        copy.sliceTop = slices.top
-        copy.sliceBottom = slices.bottom
-        copy.sliceLeft = slices.left
-        copy.sliceRight = slices.right
+        // 拖拽绿线/圆点可绕过滑块范围直接写 slices，写回前按模型口径兜底钳制：
+        // 帽块分数超过 0.49 会让对侧中心条带归零，整图被压成一团、边框花纹消失。
+        let cap: (Double) -> Double = { min(max($0.isFinite ? $0 : 0, 0), 0.49) }
+        copy.sliceTop = cap(slices.top)
+        copy.sliceBottom = cap(slices.bottom)
+        copy.sliceLeft = cap(slices.left)
+        copy.sliceRight = cap(slices.right)
         copy.sliceDirection = direction
-        copy.bandScale = bandScale
-        copy.padTop = padEdited[0] ? padTop : nil
-        copy.padBottom = padEdited[1] ? padBottom : nil
-        copy.padLeft = padEdited[2] ? padLeft : nil
-        copy.padRight = padEdited[3] ? padRight : nil
+        copy.bandScale = min(max(bandScale.isFinite ? bandScale : 1, 0.2), 1.5)
+        let pad: (Double) -> Double = { min(max($0.isFinite ? $0 : 0, 0), 32) }
+        copy.padTop = padEdited[0] ? pad(padTop) : nil
+        copy.padBottom = padEdited[1] ? pad(padBottom) : nil
+        copy.padLeft = padEdited[2] ? pad(padLeft) : nil
+        copy.padRight = padEdited[3] ? pad(padRight) : nil
         return copy
     }
 

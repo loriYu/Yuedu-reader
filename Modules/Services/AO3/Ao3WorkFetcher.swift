@@ -22,8 +22,9 @@ final class Ao3WorkFetcher {
     /// Fetch the work-page HTML. `webView` is the fa page's loaded view when available;
     /// pass nil to go straight to the native URLSession path.
     func fetchWorkHTML(url: URL, webView: WKWebView?) async throws -> String {
-        guard Self.isWorkDetail(url.absoluteString) else { throw Ao3FetchError.nonWorkDetail }
-
+        // 不做 /works/ 路径硬拦截：兜底场景当前页可能已是 /downloads/ 导出 HTML（旧仓
+        // ReaderScreen.fetchHTMLNative 同样只下载当前页、不判路径）。是否为有效正文交给
+        // 下方 plausibility / challenge-stub 守卫把关，避免导出兜底页被误判 nonWorkDetail。
         var html = ""
         if let webView {
             html = await readCurrentHTML(webView).html

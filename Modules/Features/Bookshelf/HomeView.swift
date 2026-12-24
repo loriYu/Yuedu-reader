@@ -1,6 +1,7 @@
 import YueduCoreText
 import Combine
 import SwiftUI
+import Foundation
 import UniformTypeIdentifiers
 
 // MARK: - Bookshelf Home
@@ -1931,8 +1932,9 @@ struct BookRow: View {
     /// them as its own actions.
     var swipeIsOffered: Bool = false
 
-    /// A row's cover. A group's folder in the list takes the same frame.
-    static let coverSize = CGSize(width: 45, height: 65)
+    /// 普通书行封面尺寸。文件夹缩略图用独立的 `BookshelfFolderRow.folderCoverSize`。
+    /// 图一目标比例约 1:1.4，封面竖长，宽度不再压窄右侧文字区。
+    static let coverSize = CGSize(width: 56, height: 82)
     private let coverW: CGFloat = BookRow.coverSize.width
     private let coverH: CGFloat = BookRow.coverSize.height
     @State private var coverFrame = BookshelfCoverFrameBox()
@@ -2021,6 +2023,36 @@ struct BookRow: View {
         return nil
     }
 
+    /// 元信息行：格式 · 文件大小 · 字数；缺字段跳过，全空则整行隐藏。
+    private var metaParts: [String] {
+        var parts: [String] = [book.displayFormatLabel]
+        if let bytes = fileByteCount, bytes > 0 {
+            parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+        }
+        if let words = book.ao3?.wordCount, words > 0 {
+            parts.append(Self.formatWords(words))
+        }
+        return parts
+    }
+
+    /// 本地正文文件字节数；在线缓存 / 文件缺失时返回 nil，大小段随之隐藏。
+    private var fileByteCount: Int64? {
+        guard !book.contentFilename.isEmpty else { return nil }
+        let url = StorageLocations.bookFile(book.contentFilename)
+        guard (try? url.checkResourceIsReachable()) == true else { return nil }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let size = attrs?[.size] as? Int64
+        guard let size, size > 0 else { return nil }
+        return size
+    }
+
+    private static func formatWords(_ n: Int) -> String {
+        if n >= 10_000 {
+            return String(format: "%.1f 万字", Double(n) / 10_000)
+        }
+        return "\(n) 字"
+    }
+
     private var rowContent: some View {
         HStack(alignment: .top, spacing: 12) {
             Group {
@@ -2045,6 +2077,26 @@ struct BookRow: View {
                         .lineLimit(1)
                 }
 
+                // 所属文件夹（图一「□ AO3」行），不是书源；无分组名时隐藏。
+                if !book.group.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "square")
+                            .font(DSFont.fixed(size: 10, weight: .regular))
+                            .foregroundStyle(DSColor.textSecondary)
+                        Text(book.group)
+                            .font(DSFont.caption2)
+                            .foregroundColor(DSColor.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                if !metaParts.isEmpty {
+                    Text(metaParts.joined(separator: " · "))
+                        .font(DSFont.caption2)
+                        .foregroundColor(DSColor.textSecondary)
+                        .lineLimit(1)
+                }
+
                 if let intro = displayIntro {
                     Text(ReaderHTMLUtilities.displayText(fromHTMLFragment: intro))
                         .font(DSFont.caption)
@@ -2061,19 +2113,7 @@ struct BookRow: View {
                         .truncationMode(.tail)
                 }
 
-                HStack(spacing: 6) {
-                    if book.isPinned {
-                        // Read in the row's label (`BookshelfAccessibility`), not on its own.
-                        Image(systemName: "pin.fill")
-                            .font(DSFont.caption)
-                            .foregroundStyle(DSColor.textSecondary)
-                            .accessibilityHidden(true)
-                    }
-                    if book.hasNewChapterUpdate {
-                        updateBadge
-                    }
-                    progressBadge
-                }
+                progressRow
             }
             .padding(.top, 2)
 
@@ -2104,23 +2144,37 @@ struct BookRow: View {
     }
 
     @ViewBuilder
-    private var progressBadge: some View {
-        if book.shouldShowNewOnBookshelf {
-            Text(localized("新增"))
-                .font(DSFont.fixed(size: 11, weight: .bold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(Color(red: 0.03, green: 0.31, blue: 0.58))
-                .clipShape(Capsule())
-        } else if book.currentPosition >= 0.99 {
-            Text(localized("已讀完"))
-                .font(DSFont.caption)
-                .foregroundColor(DSColor.textSecondary)
-        } else {
-            Text("\(Int(book.currentPosition * 100))%")
-                .font(DSFont.caption)
-                .foregroundColor(DSColor.textSecondary)
+    private var progressRow: some View {
+        HStack(spacing: 6) {
+            if book.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(DSFont.caption)
+                    .foregroundStyle(DSColor.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            if book.hasNewChapterUpdate {
+                updateBadge
+            }
+            if book.shouldShowNewOnBookshelf {
+                Text(localized("新增"))
+                    .font(DSFont.fixed(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color(red: 0.03, green: 0.31, blue: 0.58))
+                    .clipShape(Capsule())
+            } else if book.currentPosition >= 0.99 {
+                Text(localized("已讀完"))
+                    .font(DSFont.caption)
+                    .foregroundColor(DSColor.textSecondary)
+            } else if book.currentPosition > 0.005 {
+                ProgressView(value: min(1, max(0, book.currentPosition)))
+                    .tint(DSColor.accent)
+                    .frame(maxWidth: .infinity)
+                Text("\(Int(book.currentPosition * 100))%")
+                    .font(DSFont.caption)
+                    .foregroundColor(DSColor.textSecondary)
+            }
         }
     }
 
@@ -2413,6 +2467,8 @@ private enum BookshelfFolderLabel {
 /// opens the group's page. 選取 takes books only, so the folder dims and takes no taps while
 /// it is on, and its ••• goes as a book's does.
 private struct BookshelfFolderRow: View {
+    /// 文件夹缩略图沿用原小尺寸，不随普通书行封面放大。
+    private static let folderCoverSize = CGSize(width: 45, height: 65)
     let name: String
     let books: [ReadingBook]
     var isSelecting = false
@@ -2427,8 +2483,8 @@ private struct BookshelfFolderRow: View {
         HStack(alignment: .top, spacing: 12) {
             Button(action: onOpen) {
                 HStack(alignment: .top, spacing: 12) {
-                    BookshelfFolderCover(books: books, displaySize: BookRow.coverSize)
-                        .frame(width: BookRow.coverSize.width, height: BookRow.coverSize.height)
+                    BookshelfFolderCover(books: books, displaySize: Self.folderCoverSize)
+                        .frame(width: Self.folderCoverSize.width, height: Self.folderCoverSize.height)
                         .clipShape(RoundedRectangle(cornerRadius: BookshelfCoverStyle.cornerRadius))
                         .shadow(color: .black.opacity(0.08), radius: 15, x: 0, y: 10)
 

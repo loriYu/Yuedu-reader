@@ -106,6 +106,13 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
     private static func balanced(_ a: Double, _ b: Double) -> (Double, Double) {
         let first = min(max(a.isFinite ? a : 0, 0), 0.49)
         let second = min(max(b.isFinite ? b : 0, 0), 0.49)
+        // 对侧帽块合计至少留 10% 给可拉伸中心条带；否则卡片增高/变宽时
+        // 中心被压成一条，边框花纹随卡片一起变形。超限时按比例压缩两侧。
+        let maxSum = 0.9
+        if first + second > maxSum {
+            let scale = maxSum / (first + second)
+            return (first * scale, second * scale)
+        }
         return (first, second)
     }
 
