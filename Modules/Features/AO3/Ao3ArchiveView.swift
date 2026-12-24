@@ -441,36 +441,43 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             injectWorks()
         }
 
-        /// 把 bundle 内置皮肤（档案卡）幂等种子进前端个人皮肤列表；已存在同名则不覆盖用户改动。
-        /// 兼容新信封 `{schema,version,skin}` 与旧信封 `{root,skins:[...]}`。
+        /// 把 bundle 内置皮肤幂等种子进前端个人皮肤列表；已存在同名则不覆盖用户改动。
+        /// 兼容新信封 `{schema,version,skin}` 与 Studio 信封 `{root,skins:[...]}`。
         private func seedBuiltinSkins() {
             guard let wv = webView else { return }
-            let candidates = [
-                Bundle.main.url(forResource: "FicArchive-Archive-Card", withExtension: "json", subdirectory: "FicArchive/skins"),
-                Bundle.main.url(forResource: "FicArchive-Archive-Card", withExtension: "json")
+            let resources = [
+                "FicArchive-Archive-Card",
+                "FicArchive-Frosted-Glass",
+                "FicArchive-Receipt-Universal"
             ]
-            guard let url = candidates.compactMap({ $0 }).first,
-                  let data = try? Data(contentsOf: url),
-                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else {
-                AppLogger.info("⟐ 内置皮肤包未找到或解析失败")
-                return
-            }
-            let skinObject: Any
-            if let skins = root["skins"] as? [[String: Any]] {
-                skinObject = skins.first ?? [:]
-            } else if let skin = root["skin"] {
-                skinObject = skin
-            } else {
-                skinObject = root
-            }
-            guard let skinData = try? JSONSerialization.data(withJSONObject: skinObject, options: []),
-                  let skinJSON = String(data: skinData, encoding: .utf8) else { return }
-            let js = """
-            (function(){ try { if (window.ficA68SeedBuiltinSkin) { window.ficA68SeedBuiltinSkin(\(skinJSON)); } } catch(e){ try{ window.webkit.messageHandlers.faBridge.postMessage({action:'diag',message:'seed skin: '+(e&&e.message)}); }catch(_){} } })();
+            for name in resources {
+                let candidates = [
+                    Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "FicArchive/skins"),
+                    Bundle.main.url(forResource: name, withExtension: "json")
+                ]
+                guard let url = candidates.compactMap({ $0 }).first,
+                      let data = try? Data(contentsOf: url),
+                      let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                else {
+                    AppLogger.info("⟐ 内置皮肤包未找到或解析失败", context: ["file": name])
+                    continue
+                }
+                let skinObject: Any
+                if let skins = root["skins"] as? [[String: Any]] {
+                    skinObject = skins.first ?? [:]
+                } else if let skin = root["skin"] {
+                    skinObject = skin
+                } else {
+                    skinObject = root
+                }
+                guard let skinData = try? JSONSerialization.data(withJSONObject: skinObject, options: []),
+                      let skinJSON = String(data: skinData, encoding: .utf8) else { continue }
+                let js = """
+            (function(){ try { var s = \(skinJSON); if (window.ficA68SeedBuiltinSkin) { window.ficA68SeedBuiltinSkin(s); } else { (window.__faPendingSeeds = window.__faPendingSeeds || []).push(s); } } catch(e){ try{ window.webkit.messageHandlers.faBridge.postMessage({action:'diag',message:'seed skin: '+(e&&e.message)}); }catch(_){} } })();
             """
-            wv.evaluateJavaScript(js)
-            AppLogger.info("⟐ 内置皮肤种子已注入", context: ["file": url.lastPathComponent])
+                wv.evaluateJavaScript(js)
+                AppLogger.info("⟐ 内置皮肤种子已注入", context: ["file": url.lastPathComponent])
+            }
         }
 
         // 上一次注入的作品签名；签名未变（纯进度/主题刷新）时跳过重放注入，避免反复 evaluate。
@@ -667,7 +674,26 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
             case "error":
                 let text = body["message"] as? String ?? "未知错误"
-                AppLogger.error("⟐ AO3 fa 页错误", error: NSError(domain: "Ao3Archive", code: 0, userInfo: [NSLocalizedDescriptionKey: text]))
+                var detail = text
+                if let d = body["detail"] as? [String: Any] {
+                    let source = d["source"] as? String ?? ""
+                    let name = d["name"] as? String ?? ""
+                    let target = d["target"] as? String ?? ""
+                    let file = d["filename"] as? String ?? ""
+                    let line = d["line"] as? Int ?? 0
+                    let col = d["col"] as? Int ?? 0
+                    let stack = d["stack"] as? String ?? ""
+                    var loc = ""
+                    if !file.isEmpty { loc = "\(file):\(line):\(col)" }
+                    var parts = [text]
+                    if !source.isEmpty { parts.append(source == "rejection" ? "Promise 未捕获拒绝" : source) }
+                    if !name.isEmpty { parts.append(name) }
+                    if !target.isEmpty { parts.append("target:\(target)") }
+                    if !loc.isEmpty { parts.append(loc) }
+                    if !stack.isEmpty { parts.append(stack) }
+                    detail = parts.joined(separator: " | ")
+                }
+                AppLogger.error("⟐ AO3 fa 页错误", error: NSError(domain: "Ao3Archive", code: 0, userInfo: [NSLocalizedDescriptionKey: detail]))
             case "diag":
                 let text = body["message"] as? String ?? "（无诊断内容）"
                 AppLogger.info("⟐ AO3 fa 诊断", context: ["message": text])
