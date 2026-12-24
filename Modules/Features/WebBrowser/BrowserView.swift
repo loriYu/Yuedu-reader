@@ -405,6 +405,18 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
     /// plain text here so bookmark import does not depend on the document being scriptable.
     var onDidFinish: ((WKWebView) -> Void)?
 
+    /// Fired when the navigation action is an export-link that we intercept before WebKit
+    /// renders it as a page. The shell runs the in-session direct fetch → import flow.
+    /// (navigationResponse delegate never fires in this build, so the intercept has to happen
+    /// at the action stage.)
+    var onExportIntercepted: ((URL) -> Void)?
+    /// Guard: after the direct-fetch path falls back to a navigation, allow that one export
+    /// navigation through instead of re-intercepting it (avoid an intercept loop).
+    private var allowExportNavigation = false
+
+    /// Called by the importer before it falls back to navigating the export URL directly.
+    func permitExportNavigationOnce() { allowExportNavigation = true }
+
     // MARK: Export-download bookkeeping (ported from AO3Mirror AppWebView)
 
     /// Most recent main-frame response, captured for diagnostics when a document cannot be
@@ -487,8 +499,19 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
         // Per navigation, so a redirect or a followed link stays in the mode the user chose.
         preferences.preferredContentMode = SourceWebIdentity.contentMode(desktop: usesDesktopSite)
         preferences.allowsContentJavaScript = true
-        if let target = navigationAction.request.url, target.path.contains("/downloads/") {
-            AppLogger.info("⟐ AO3 下载链接导航动作", context: ["url": target.absoluteString, "type": navigationAction.navigationType.rawValue])
+        if let target = navigationAction.request.url, Self.isExportDownload(target) {
+            AppLogger.info("⟐ AO3 导出链接导航动作", context: ["url": target.absoluteString, "type": navigationAction.navigationType.rawValue])
+            // The navigationResponse delegate does not fire in this build, so intercept the
+            // export link at the action stage: hand it to the shell's in-session direct fetch,
+            // and cancel the WebKit navigation that would otherwise render the HTML as a page.
+            if allowExportNavigation {
+                allowExportNavigation = false
+                decisionHandler(.allow, preferences)
+            } else {
+                onExportIntercepted?(target)
+                decisionHandler(.cancel, preferences)
+            }
+            return
         }
         decisionHandler(.allow, preferences)
     }
@@ -1129,6 +1152,13 @@ struct BrowserPage: View {
                 self.ao3Error = "下载失败：" + message
             }
         }
+        browser.onExportIntercepted = { url in
+            Task { @MainActor in
+                guard !self.saving else { return }
+                self.saving = true
+                await self.fetchExportAndImport(url)
+            }
+        }
         browser.onDidFinish = { wv in
             Task { @MainActor in
                 await self.capturePlainText(wv)
@@ -1413,6 +1443,7 @@ struct BrowserPage: View {
             }
         } catch {
             AppLogger.error("⟐ AO3 fetch 直连抛错", context: ["error": error.localizedDescription, "url": exportURL.absoluteString])
+            browser.permitExportNavigationOnce()
             webView.load(URLRequest(url: exportURL))
             return
         }
@@ -1428,6 +1459,7 @@ struct BrowserPage: View {
             }
             AppLogger.error("⟐ AO3 fetch 直连未取到正文", context: ["reason": reason, "status": status, "err": "\(errName) \(errMsg)", "url": exportURL.absoluteString])
             // 回退：导航到导出链接交下载器落盘，由 downloadDidFinish 回调入库。
+            browser.permitExportNavigationOnce()
             webView.load(URLRequest(url: exportURL))
             return
         }

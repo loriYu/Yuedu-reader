@@ -1479,9 +1479,23 @@ class BookStore: @MainActor ObservableObject, BookProvider {
     /// present, like `customIntro`; private marks arrive later from the fa bridge.
     func setAo3Metadata(_ metadata: Ao3Metadata?, for bookId: UUID) {
         guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
-        guard records[idx].ao3 != metadata else { return }
-        records[idx].ao3 = metadata
-        saveMeta()
+        var changed = false
+        if records[idx].ao3 != metadata {
+            records[idx].ao3 = metadata
+            changed = true
+        }
+        // 双保险：简介未被手写（customIntro）覆盖时，用 AO3 summary 兜底到 sourceIntro，
+        // 保证书架卡片在 ao3?.summary fallback 之外的路径也能看到简介。不覆盖手写简介。
+        let customIsEmpty = records[idx].customIntro?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+        if customIsEmpty {
+            let summary = metadata?.summary?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallback = (summary?.isEmpty ?? true) ? nil : summary
+            if records[idx].sourceIntro != fallback {
+                records[idx].sourceIntro = fallback
+                changed = true
+            }
+        }
+        if changed { saveMeta() }
     }
 
     // MARK: AO3 回收站 / 投递 / 进度
