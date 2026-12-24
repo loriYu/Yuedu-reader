@@ -298,9 +298,12 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 if hasSlice {
                     // 九宫切片：fill 保留中心块铺满内容区；stretch 拉伸中间纸纹，四角帽块不被拉粗/压扁。
                     let slice = "\(sliceTop * 100)% \(sliceRight * 100)% \(sliceBottom * 100)% \(sliceLeft * 100)%"
+                    // 帽块显示带宽跟随切片分数：top/bottom 相对卡片高、left/right 相对卡片宽，
+                    // 与原生 capInsets 的边带口径一致；固定倍数会把帽块压进 12px 边带导致压扁。
+                    let band = "\(sliceTop * 100)% \(sliceRight * 100)% \(sliceBottom * 100)% \(sliceLeft * 100)%"
                     css += "border-image-source:url('\(bgImage)')!important;"
                     css += "border-image-slice:\(slice) fill!important;"
-                    css += "border-image-width:1!important;border-image-outset:0!important;border-image-repeat:stretch!important;"
+                    css += "border-image-width:\(band)!important;border-image-outset:0!important;border-image-repeat:stretch!important;"
                     css += "border-style:solid!important;border-width:12px!important;"
                 } else {
                     css += "background-image:url('\(bgImage)')!important;background-size:\(cardFit);background-position:center;background-repeat:no-repeat;"

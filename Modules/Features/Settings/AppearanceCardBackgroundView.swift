@@ -389,18 +389,17 @@ private struct SliceEditorSheet: View {
     let onApply: (AppearanceCardBackgroundLayer) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var top: Double
-    @State private var bottom: Double
-    @State private var leading: Double
-    @State private var trailing: Double
+    @State private var slices: ReaderStyleImageSlices
 
     init(layer: AppearanceCardBackgroundLayer, onApply: @escaping (AppearanceCardBackgroundLayer) -> Void) {
         self.layer = layer
         self.onApply = onApply
-        _top = State(initialValue: layer.sliceTop)
-        _bottom = State(initialValue: layer.sliceBottom)
-        _leading = State(initialValue: layer.sliceLeft)
-        _trailing = State(initialValue: layer.sliceRight)
+        _slices = State(initialValue: ReaderStyleImageSlices(
+            top: layer.sliceTop,
+            right: layer.sliceRight,
+            bottom: layer.sliceBottom,
+            left: layer.sliceLeft
+        ))
     }
 
     private var image: UIImage? {
@@ -410,10 +409,10 @@ private struct SliceEditorSheet: View {
 
     private var sliceCopy: AppearanceCardBackgroundLayer {
         var copy = layer
-        copy.sliceTop = top
-        copy.sliceBottom = bottom
-        copy.sliceLeft = leading
-        copy.sliceRight = trailing
+        copy.sliceTop = slices.top
+        copy.sliceBottom = slices.bottom
+        copy.sliceLeft = slices.left
+        copy.sliceRight = slices.right
         return copy
     }
 
@@ -425,29 +424,35 @@ private struct SliceEditorSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    preview
+                    if let image {
+                        NineSliceGuideEditor(image: image, slices: $slices)
+                    } else {
+                        Text("暂无背景图")
+                            .foregroundStyle(DSColor.textSecondary)
+                            .frame(maxWidth: .infinity, maxHeight: 200)
+                    }
                 } footer: {
-                    Text("橙色内框为卡片内容安全区；框外四条边固定不拉伸，中间区域被拉伸。")
+                    Text("拖动图上四条虚线帽块线：线外四角与四边固定不拉伸，中间区域被拉伸；也可在下方滑块微调。")
                 }
                 Section {
                     SettingsSliderRow(
                         title: "上边距", systemImage: "arrow.up",
-                        valueText: percent(top), value: $top,
+                        valueText: percent(slices.top), value: sliceBinding(\.top),
                         range: 0...0.49, step: 0.01
                     )
                     SettingsSliderRow(
                         title: "下边距", systemImage: "arrow.down",
-                        valueText: percent(bottom), value: $bottom,
+                        valueText: percent(slices.bottom), value: sliceBinding(\.bottom),
                         range: 0...0.49, step: 0.01
                     )
                     SettingsSliderRow(
                         title: "左边距", systemImage: "arrow.left",
-                        valueText: percent(leading), value: $leading,
+                        valueText: percent(slices.left), value: sliceBinding(\.left),
                         range: 0...0.49, step: 0.01
                     )
                     SettingsSliderRow(
                         title: "右边距", systemImage: "arrow.right",
-                        valueText: percent(trailing), value: $trailing,
+                        valueText: percent(slices.right), value: sliceBinding(\.right),
                         range: 0...0.49, step: 0.01
                     )
                 }
@@ -456,7 +461,7 @@ private struct SliceEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("重置") {
-                        top = 0; bottom = 0; leading = 0; trailing = 0
+                        slices = ReaderStyleImageSlices(top: 0, right: 0, bottom: 0, left: 0)
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -469,34 +474,11 @@ private struct SliceEditorSheet: View {
         }
     }
 
-    private var preview: some View {
-        GeometryReader { geo in
-            if let img = image {
-                let size = img.size
-                let cap = EdgeInsets(
-                    top: size.height * top,
-                    leading: size.width * leading,
-                    bottom: size.height * bottom,
-                    trailing: size.width * trailing
-                )
-                Image(uiImage: img)
-                    .resizable(capInsets: cap, resizingMode: .stretch)
-                    .overlay {
-                        Rectangle()
-                            .stroke(Color.orange, lineWidth: 1.5)
-                            .padding(.top, geo.size.height * top)
-                            .padding(.bottom, geo.size.height * bottom)
-                            .padding(.leading, geo.size.width * leading)
-                            .padding(.trailing, geo.size.width * trailing)
-                    }
-                    .frame(width: geo.size.width, height: 160)
-            } else {
-                Text("暂无背景图")
-                    .foregroundStyle(DSColor.textSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: 160)
-            }
-        }
-        .frame(height: 160)
+    private func sliceBinding(_ keyPath: WritableKeyPath<ReaderStyleImageSlices, Double>) -> Binding<Double> {
+        Binding(
+            get: { slices[keyPath: keyPath] },
+            set: { slices[keyPath: keyPath] = $0 }
+        )
     }
 }
 

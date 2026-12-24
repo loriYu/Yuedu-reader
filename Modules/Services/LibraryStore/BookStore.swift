@@ -2682,12 +2682,14 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         let sourceChanged = updated.bookSourceId != records[index].bookSourceId
             || updated.bookInfoURL != records[index].bookInfoURL
         let badgeChanged = updated.hasNewChapterUpdate != records[index].hasNewChapterUpdate
+        let introChanged = updated.sourceIntro != records[index].sourceIntro
 
         if runtimeChanged || plan.chaptersChanged || plan.listChanged || tocChanged
-            || titleChanged || authorChanged || sourceChanged || badgeChanged {
+            || titleChanged || authorChanged || sourceChanged || badgeChanged || introChanged {
             records[index] = updated
         }
-        if runtimeChanged || plan.chaptersChanged || tocChanged || titleChanged || authorChanged || plan.gainedChapters {
+        if runtimeChanged || plan.chaptersChanged || tocChanged || titleChanged || authorChanged
+            || plan.gainedChapters || introChanged {
             saveMeta()
         }
         return readingBook(id: updated.id) ?? records[index]
