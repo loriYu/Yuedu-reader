@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
+import UIKit
 
 /// AO3 镜像书库页面。
 ///
@@ -145,6 +146,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
         wv.navigationDelegate = coordinator
+        wv.uiDelegate = coordinator
 
         coordinator.attach(webView: wv)
 
@@ -193,7 +195,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         private weak var webView: WKWebView?
         /// 原生固定壁纸层：钉在 WebView 后方，整屏铺满，不随 body 内容截断或跟随滚动。
         weak var bgImageView: UIImageView?
@@ -340,6 +342,58 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             })();
             """
             wv.evaluateJavaScript(js)
+        }
+
+        // MARK: WKUIDelegate
+
+        /// 拦截 target=_blank，避免在 WKWebView 里开新窗口。
+        func webView(_ webView: WKWebView,
+                     createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction,
+                     windowFeatures: WKWindowFeatures) -> WKWebView? {
+            return nil
+        }
+
+        /// 前端 JS `confirm()`：弹原生确认框，按用户选择回传真实结果。未接管时 WebKit 默认
+        /// 拒绝，「使用皮肤 / 覆盖同名 / 删除」等确认会被否、不写入。
+        func webView(_ webView: WKWebView,
+                     runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (Bool) -> Void) {
+            presentConfirm(title: "确认", message: message.isEmpty ? "确认执行此操作？" : message,
+                           completion: completionHandler)
+        }
+
+        /// 前端 JS `alert()`：否则消息会被静默丢弃。
+        func webView(_ webView: WKWebView,
+                     runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping () -> Void) {
+            DispatchQueue.main.async {
+                guard let host = self.topmostViewController() else { completionHandler(); return }
+                let alert = UIAlertController(title: "提示", message: message.isEmpty ? "" : message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in completionHandler() })
+                host.present(alert, animated: true)
+            }
+        }
+
+        private func topmostViewController() -> UIViewController? {
+            guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return nil }
+            var top = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
+                ?? scene.windows.first?.rootViewController
+            while let presented = top?.presentedViewController { top = presented }
+            return top
+        }
+
+        private func presentConfirm(title: String, message: String,
+                                    completion: @escaping (Bool) -> Void) {
+            DispatchQueue.main.async {
+                guard let host = self.topmostViewController() else { completion(false); return }
+                let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completion(false) })
+                alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in completion(true) })
+                host.present(alert, animated: true)
+            }
         }
 
         // MARK: WKNavigationDelegate
