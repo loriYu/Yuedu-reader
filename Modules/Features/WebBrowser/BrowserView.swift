@@ -401,6 +401,9 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
     var onDownloadedFile: ((URL, URL) -> Void)?
     /// Called when an export download fails, so the shell can re-enable its save button.
     var onDownloadFailed: ((String) -> Void)?
+    /// Fired after the main frame finishes loading; the AO3 probe shell caches the rendered
+    /// plain text here so bookmark import does not depend on the document being scriptable.
+    var onDidFinish: ((WKWebView) -> Void)?
 
     // MARK: Export-download bookkeeping (ported from AO3Mirror AppWebView)
 
@@ -755,6 +758,7 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
                 self?.hasTOC = n >= 9999
             }
         }
+        onDidFinish?(webView)
     }
 }
 
@@ -877,6 +881,10 @@ struct BrowserPage: View {
     @State private var saving = false
     @State private var showSavedAlert = false
     @State private var ao3Error: String?
+    /// 详情页加载完成后缓存的已渲染纯文本（innerText）；导航到别的作品后作废。
+    /// 文档不可脚本化（code=4）或原生兜底被拦时，书签入库优先走这份纯文本。
+    @State private var cachedPlain: String?
+    @State private var cachedPlainURL: String?
 
     @State private var extractedChapters: [WebChapterItem] = []
     @State private var showTOCSheet = false
@@ -980,7 +988,7 @@ struct BrowserPage: View {
         }
         .fullScreenCover(isPresented: $showLibrary) {
             NavigationStack {
-                Ao3ArchiveView()
+                Ao3ArchiveView(showCloseButton: true)
                     .environmentObject(store)
             }
         }
@@ -1094,6 +1102,47 @@ struct BrowserPage: View {
                 self.ao3Error = "下载失败：" + message
             }
         }
+        browser.onDidFinish = { wv in
+            Task { @MainActor in
+                await self.capturePlainText(wv)
+            }
+        }
+    }
+
+    /// 详情页加载完成后提前抓已渲染纯文本缓存；非详情页清空，避免串到别的作品。
+    private func capturePlainText(_ wv: WKWebView) async {
+        let cur = wv.url?.absoluteString ?? browser.currentURL
+        guard Ao3WorkFetcher.isWorkDetail(cur) else {
+            cachedPlain = nil
+            cachedPlainURL = nil
+            return
+        }
+        let text = await Self.readPlainText(wv)
+        guard !text.isEmpty, !Self.isChallengeStub(text) else {
+            cachedPlain = nil
+            cachedPlainURL = nil
+            return
+        }
+        cachedPlain = text
+        cachedPlainURL = cur
+        AppLogger.info("⟐ AO3 详情页纯文本已缓存", context: ["chars": text.count, "url": cur])
+    }
+
+    /// 双通道读取文档纯文本：脚本世界 innerText，失败再走 page world。
+    private static func readPlainText(_ wv: WKWebView) async -> String {
+        let first: String = await withCheckedContinuation { cont in
+            wv.evaluateJavaScript("document.body ? (document.body.innerText || document.body.textContent) : ''") { result, _ in
+                cont.resume(returning: (result as? String) ?? "")
+            }
+        }
+        if !first.isEmpty { return first }
+        do {
+            let value = try await wv.callAsyncJavaScript(
+                "(function(){ return document.body ? (document.body.innerText || document.body.textContent) : ''; })()",
+                arguments: [:], in: nil, contentWorld: .page
+            )
+            return value as? String ?? ""
+        } catch { return "" }
     }
 
     /// Runs the armed 轉碼閱讀 when the page it was armed for is ready to read. Driven
@@ -1260,10 +1309,31 @@ struct BrowserPage: View {
         }
     }
 
-    /// 兜底：读当前页 DOM（脚本世界→page world→原生会话），守卫通过后入库。
+    /// 兜底：优先用详情页缓存的纯文本；否则读当前页 DOM（脚本世界→page world→原生会话），守卫通过后入库。
     private func fallbackSaveCurrent(fallback: Bool) {
         let webView = browser.webView
         Task { @MainActor in
+            // 第一兜底：页面加载阶段缓存的已渲染纯文本，不依赖文档可脚本化。
+            if let plain = cachedPlain, !plain.isEmpty {
+                do {
+                    let title = webView.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let service = Ao3ImportService(store: store)
+                    _ = try service.importPlainText(
+                        plain: plain,
+                        sourceURL: cachedPlainURL ?? browser.currentURL,
+                        title: title,
+                        author: ""
+                    )
+                    saving = false
+                    if !fallback { showSavedAlert = true }
+                    AppLogger.info("⟐ AO3 缓存纯文本入库", context: ["url": cachedPlainURL ?? browser.currentURL, "chars": plain.count])
+                } catch {
+                    saving = false
+                    ao3Error = "未能获取页面内容：" + error.localizedDescription
+                    AppLogger.error("⟐ AO3 纯文本入库失败", context: ["error": error.localizedDescription, "url": browser.currentURL])
+                }
+                return
+            }
             do {
                 var html = await Self.readCurrentHTML(webView)
                 if html.isEmpty, let url = URL(string: browser.currentURL) {

@@ -12,6 +12,10 @@ import UniformTypeIdentifiers
 /// AO3 分组在数据层锁定，不可改名/解散。
 struct Ao3ArchiveView: View {
     @EnvironmentObject private var store: BookStore
+    @Environment(\.dismiss) private var dismiss
+    /// 由 fullScreenCover 弹出时置 true，左上角显示「完成」关闭按钮；
+    /// push 进导航栈时保持 false，沿用系统自带返回，避免重复。
+    var showCloseButton: Bool = false
     @State private var webView: WKWebView?
     /// 待唤起阅读器的书；fullScreenCover 直开原生阅读器。
     @State private var openBookId: UUID?
@@ -33,6 +37,17 @@ struct Ao3ArchiveView: View {
             .navigationBarTitleDisplayMode(.inline)
             .ignoresSafeArea(edges: .bottom)
             .toolbar {
+                if showCloseButton {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 17, weight: .medium))
+                        }
+                        .accessibilityLabel("关闭")
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button("导入旧 AO3 备份") { showBackupPicker = true }

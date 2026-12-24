@@ -57,4 +57,23 @@ final class Ao3ImportService {
         AppLogger.info("⟐ AO3 入库完成", context: ["title": parsed.title, "author": parsed.author, "sourceURL": sourceURL, "bytes": plainText.count, "elapsedMs": elapsedMs])
         return book
     }
+
+    /// Import an already-stripped plain text (cached from the rendered DOM) straight into
+    /// the BookStore. Used when the work page cannot be read as HTML (code=4) and the native
+    /// fallback is blocked; the cached innerText is the only usable content.
+    @discardableResult
+    func importPlainText(plain: String, sourceURL: String, title: String, author: String) throws -> ReadingBook {
+        let started = Date()
+        let book = try store.importWeb(
+            content: plain,
+            title: title.isEmpty ? "未命名作品" : title,
+            author: author.isEmpty ? "網路書籍" : author,
+            sourceURL: sourceURL,
+            format: .plainText
+        )
+        store.setGroup(Self.ao3GroupName, for: book.id)
+        let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
+        AppLogger.info("⟐ AO3 纯文本入库完成", context: ["title": title, "author": author, "sourceURL": sourceURL, "bytes": plain.count, "elapsedMs": elapsedMs])
+        return book
+    }
 }
