@@ -167,6 +167,13 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         return book
     }
 
+    /// 按来源 URL 查在库记录（AO3 入库判重用：下载落盘与脚本直连两条路径可能先后命中同一作品，
+    /// 命中即复用已有本，不重复 insert）。
+    func book(sourceURL: String) -> ReadingBook? {
+        guard !sourceURL.isEmpty else { return nil }
+        return records.first(where: { $0.source == sourceURL })
+    }
+
     /// A shelf book's record — its summary, without the table of contents — found without
     /// building `books`, which filters every record on each access.
     func shelfRecord(id: UUID) -> ReadingBook? {

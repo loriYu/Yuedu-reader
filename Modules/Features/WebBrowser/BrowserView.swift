@@ -493,25 +493,24 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
         decisionHandler(.allow, preferences)
     }
 
-    func webView(
-        _ webView: WKWebView,
-        decidePolicyFor navigationResponse: WKNavigationResponse,
+    /// 共享导航响应处理：新旧两套 WKNavigationDelegate 重载都汇入这里，避免协议调度
+    /// 只命中其中一套而漏掉下载路由。埋点在类型判定之前无条件打出，便于确证响应是否到达。
+    private func handleAO3Response(
+        _ navigationResponse: WKNavigationResponse,
         decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
     ) {
-        guard let http = navigationResponse.response as? HTTPURLResponse else {
-            decisionHandler(.allow)
-            return
-        }
-        lastMimeType = http.mimeType ?? "?"
-        lastStatus = http.statusCode
-        lastResponseURL = http.url?.absoluteString ?? ""
-        let isExport = http.url.map { Self.isExportDownload($0, mime: lastMimeType) } ?? false
-        AppLogger.info("⟐ AO3 探测响应", context: ["mime": lastMimeType, "status": lastStatus, "url": lastResponseURL, "export": isExport])
+        let response = navigationResponse.response
+        lastMimeType = response.mimeType ?? "?"
+        lastStatus = (response as? HTTPURLResponse)?.statusCode ?? 0
+        lastResponseURL = response.url?.absoluteString ?? ""
+        let respType = String(describing: type(of: response))
+        let isExport = response.url.map { Self.isExportDownload($0, mime: lastMimeType) } ?? false
+        AppLogger.info("⟐ AO3 探测响应", context: ["mime": lastMimeType, "status": lastStatus, "url": lastResponseURL, "export": isExport, "respType": respType])
 
         // Exported work file: route the response through WKDownload so it lands on disk,
         // reusing this session's challenge cookie/ fingerprint; the importer reads the file
         // instead of relying on the document being scriptable in the WebView.
-        if let respURL = http.url, isExport {
+        if let respURL = response.url, isExport {
             let key = respURL.path
             if downloadedKeys.contains(key) {
                 AppLogger.info("⟐ AO3 重复导出响应跳过落盘", context: ["url": lastResponseURL])
@@ -524,6 +523,23 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
             return
         }
         decisionHandler(.allow)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        handleAO3Response(navigationResponse, decisionHandler: decisionHandler)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        preferences: WKWebpagePreferences,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        handleAO3Response(navigationResponse, decisionHandler: decisionHandler)
     }
 
     func webView(
@@ -1308,8 +1324,8 @@ struct BrowserPage: View {
             let dict = result as? [String: String]
             let mode = dict?["mode"] ?? "none"
             if mode == "export", let href = dict?["href"], !href.isEmpty, let exportURL = URL(string: href) {
-                AppLogger.info("⟐ AO3 书签触发导出下载", context: ["url": exportURL.absoluteString])
-                webView.load(URLRequest(url: exportURL))
+                AppLogger.info("⟐ AO3 书签触发导出（脚本直连优先）", context: ["url": exportURL.absoluteString])
+                Task { @MainActor in await self.fetchExportAndImport(exportURL) }
             } else {
                 AppLogger.info("⟐ AO3 书签未命中导出链接，转当前页兜底", context: ["mode": mode, "url": browser.currentURL])
                 self.fallbackSaveCurrent(fallback: mode != "current")
@@ -1360,6 +1376,72 @@ struct BrowserPage: View {
                 ao3Error = "未能获取页面内容：" + (error.localizedDescription)
                 AppLogger.error("⟐ AO3 兜底入库失败", context: ["error": error.localizedDescription, "url": browser.currentURL])
             }
+        }
+    }
+
+    /// 脚本世界直连 fetch 导出文件（复用 WebView cookie / TLS 指纹），拿到 HTML 直接入库，
+    /// 绕开 navigationResponse / WKDownload 路由。直连失败再回退导航下载器落盘。
+    private func fetchExportAndImport(_ exportURL: URL) async {
+        let webView = browser.webView
+        let js = """
+        try {
+          const r = await fetch(exportURL, { credentials: 'include' });
+          if (!r.ok) { return { ok:false, status:r.status, html:'', sameOrigin: location.host === new URL(exportURL).host }; }
+          const html = await r.text();
+          return { ok:true, status:r.status, html:html, sameOrigin:true };
+        } catch (e) {
+          return { ok:false, status:0, html:'', errName:(e&&e.name)||'?', errMsg:(e&&e.message)||'', sameOrigin: location.host === new URL(exportURL).host };
+        }
+        """
+        var ok = false
+        var status = 0
+        var html = ""
+        var errName = ""
+        var errMsg = ""
+        var sameOrigin = false
+        do {
+            let value = try await webView.callAsyncJavaScript(
+                js, arguments: ["exportURL": exportURL.absoluteString], in: nil, contentWorld: .page
+            )
+            if let dict = value as? [String: Any] {
+                ok = (dict["ok"] as? Bool) ?? false
+                status = (dict["status"] as? Int) ?? 0
+                html = (dict["html"] as? String) ?? ""
+                errName = (dict["errName"] as? String) ?? ""
+                errMsg = (dict["errMsg"] as? String) ?? ""
+                sameOrigin = (dict["sameOrigin"] as? Bool) ?? false
+            }
+        } catch {
+            AppLogger.error("⟐ AO3 fetch 直连抛错", context: ["error": error.localizedDescription, "url": exportURL.absoluteString])
+            webView.load(URLRequest(url: exportURL))
+            return
+        }
+
+        guard ok, !html.isEmpty, Self.plausibleHTML(html), !Self.isChallengeStub(html) else {
+            let reason: String
+            if status == 429 {
+                reason = "站子限流（429）"
+            } else if status == 0 {
+                reason = sameOrigin ? "导出链接被浏览器拦截（网络/挑战）" : "导出链接跨域被拦截"
+            } else {
+                reason = "导出链接被拦截（HTTP \(status)）"
+            }
+            AppLogger.error("⟐ AO3 fetch 直连未取到正文", context: ["reason": reason, "status": status, "err": "\(errName) \(errMsg)", "url": exportURL.absoluteString])
+            // 回退：导航到导出链接交下载器落盘，由 downloadDidFinish 回调入库。
+            webView.load(URLRequest(url: exportURL))
+            return
+        }
+
+        do {
+            let service = Ao3ImportService(store: store)
+            _ = try service.importHTML(html: html, sourceURL: exportURL.absoluteString)
+            saving = false
+            showSavedAlert = true
+            AppLogger.info("⟐ AO3 fetch 直连入库完成", context: ["url": exportURL.absoluteString, "bytes": html.count])
+        } catch {
+            saving = false
+            ao3Error = "入库失败：" + error.localizedDescription
+            AppLogger.error("⟐ AO3 fetch 直连入库失败", context: ["error": error.localizedDescription, "url": exportURL.absoluteString])
         }
     }
 

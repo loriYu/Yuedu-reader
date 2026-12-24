@@ -38,6 +38,11 @@ final class Ao3ImportService {
     @discardableResult
     func importHTML(html: String, sourceURL: String) throws -> ReadingBook {
         let started = Date()
+        // 判重：下载落盘与脚本直连两条路径可能先后入库同一作品，已在库则复用已有本。
+        if let existing = store.book(sourceURL: sourceURL) {
+            AppLogger.info("⟐ AO3 已在库，跳过重复入库", context: ["title": existing.title, "sourceURL": sourceURL])
+            return existing
+        }
         let parsed = Ao3MetaParser.parse(html: html, sourceURL: sourceURL)
 
         // Strip tags but keep block-level line breaks; the TXT pipeline then parses chapters.
