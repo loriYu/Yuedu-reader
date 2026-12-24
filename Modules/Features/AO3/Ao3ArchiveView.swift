@@ -108,7 +108,12 @@ struct Ao3ArchiveView: View {
             }
             .onDisappear { coordinator?.suspendFrontend() }
             // 监听书库变化：探测浏览器入库 / 删除 / 标记后回到本页自动重放注入，无需重启或退出阅读器。
+            // 双保险：objectWillChange 先于记录落地，onChange(books) 在数组真正变化后再触发一次，
+            // 避免只靠 objectWillChange 时上层订阅未被调度导致新书迟迟不进 FA 页。
             .onReceive(store.objectWillChange) { _ in
+                coordinator?.refreshWorks()
+            }
+            .onChange(of: store.books) { _, _ in
                 coordinator?.refreshWorks()
             }
             .onChange(of: skinKey) { _, key in
@@ -577,12 +582,20 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         /// 把 AO3 分组已入库作品映射成前端 `works` JSON，注入页面后切到「全部作品」渲染。
         /// 书库签名未变时跳过，避免监听书库变化触发的重复注入。
         private func injectWorks() {
-            guard let wv = webView else { return }
+            guard let wv = webView else {
+                AppLogger.info("⟐ AO3 注入跳过：webView 未就绪")
+                return
+            }
             let signature = injectionSignature()
-            if signature == lastInjectionSignature { return }
+            if signature == lastInjectionSignature {
+                AppLogger.info("⟐ AO3 注入跳过：签名未变", context: ["books": store.books.count])
+                return
+            }
             lastInjectionSignature = signature
             let json = worksJSON()
             let prog = progressJSON()
+            let ao3Count = store.books.filter { $0.group == Ao3ImportService.ao3GroupName && $0.ao3?.trashedAt == nil }.count
+            AppLogger.info("⟐ AO3 重放注入", context: ["ao3Books": ao3Count])
             let js = """
             (function(){
               try {
@@ -593,6 +606,8 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 if (typeof navigate === 'function') { navigate('all'); }
                 else if (typeof render === 'function') { render(); }
                 window.__faRenderProgress && window.__faRenderProgress();
+                var now = (typeof state !== 'undefined' && state && state.works) ? state.works.length : -1;
+                try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'diag', message: 'inject result works=' + now }); } catch(_){}
               } catch (e) {
                 try { window.webkit.messageHandlers.faBridge.postMessage({ action: 'diag', message: 'inject works: ' + (e && e.message) }); } catch (_) {}
               }
