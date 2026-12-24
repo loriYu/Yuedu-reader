@@ -81,8 +81,15 @@ struct Ao3ArchiveView: View {
                         .environmentObject(store)
                 }
             }
-            .onAppear { coordinator?.resumeFrontend() }
+            .onAppear {
+                coordinator?.resumeFrontend()
+                coordinator?.refreshWorks()
+            }
             .onDisappear { coordinator?.suspendFrontend() }
+            // 监听书库变化：探测浏览器入库 / 删除 / 标记后回到本页自动重放注入，无需重启或退出阅读器。
+            .onReceive(store.objectWillChange) { _ in
+                coordinator?.refreshWorks()
+            }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: coordinator?.resumeFrontend()
@@ -244,9 +251,10 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         }
 
         /// 导入新书后重放作品注入，刷新当前 fa 页列表。
+        /// objectWillChange 先于记录落地，派到下一帧再读书库注入，避免读到旧快照被签名去重跳过。
         func refreshWorks() {
-            AppLogger.info("⟐ AO3 返回阅读后重放作品注入，刷新进度/状态", context: ["books": store.books.count])
-            injectWorks()
+            AppLogger.info("⟐ AO3 重放作品注入，刷新进度/状态", context: ["books": store.books.count])
+            DispatchQueue.main.async { [weak self] in self?.injectWorks() }
         }
 
         /// 切走书库 / 退后台：暂停前端定时器与 CSS 动画，压住离屏发热。
@@ -428,6 +436,8 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             applyWallpaper()
             applySoftwareThemeCSS()
             seedBuiltinSkins()
+            // 页面重载后前端 state 已清空，重置签名保证本次注入必然重放。
+            lastInjectionSignature = ""
             injectWorks()
         }
 
@@ -463,11 +473,28 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             AppLogger.info("⟐ 内置皮肤种子已注入", context: ["file": url.lastPathComponent])
         }
 
+        // 上一次注入的作品签名；签名未变（纯进度/主题刷新）时跳过重放注入，避免反复 evaluate。
+        private var lastInjectionSignature: String = ""
+
+        /// 由在架 AO3 作品的 id/标题/进度拼出稳定签名，用于判断书库是否发生需要重放注入的变化。
+        private func injectionSignature() -> String {
+            let works = store.books
+                .filter { $0.group == Ao3ImportService.ao3GroupName }
+                .filter { $0.ao3?.trashedAt == nil }
+            return works
+                .map { "\($0.id.uuidString):\($0.title):\(Int(progressRatio($0) * 1000))" }
+                .joined(separator: "|")
+        }
+
         // MARK: 作品注入
 
         /// 把 AO3 分组已入库作品映射成前端 `works` JSON，注入页面后切到「全部作品」渲染。
+        /// 书库签名未变时跳过，避免监听书库变化触发的重复注入。
         private func injectWorks() {
             guard let wv = webView else { return }
+            let signature = injectionSignature()
+            if signature == lastInjectionSignature { return }
+            lastInjectionSignature = signature
             let json = worksJSON()
             let prog = progressJSON()
             let js = """

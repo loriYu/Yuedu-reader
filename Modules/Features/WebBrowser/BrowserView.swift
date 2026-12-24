@@ -416,11 +416,18 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
     private var sourceURLs: [WKDownload: URL] = [:]
     private var downloadedKeys = Set<String>()
 
-    /// A site export file under `/downloads/` ending in `.html`/`.txt`.
-    private static func isExportDownload(_ url: URL) -> Bool {
+    /// 判定是否为站点导出文件下载响应（/downloads/ 下的 .html/.txt，兼容 query `format=html/txt`）。
+    /// `mime` 可选：对 octet-stream / text/plain 等导出 MIME 一并放行。
+    private static func isExportDownload(_ url: URL, mime: String? = nil) -> Bool {
         let p = url.path
         guard p.contains("/downloads/") else { return false }
-        return p.contains(".html") || p.contains(".txt")
+        if p.contains(".html") || p.contains(".txt") { return true }
+        if let q = url.query?.lowercased(),
+           q.contains("format=html") || q.contains("format=txt") { return true }
+        if let mime = mime?.lowercased() {
+            return mime.contains("octet-stream") || mime == "text/plain"
+        }
+        return false
     }
 
     override init() {
@@ -480,6 +487,9 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
         // Per navigation, so a redirect or a followed link stays in the mode the user chose.
         preferences.preferredContentMode = SourceWebIdentity.contentMode(desktop: usesDesktopSite)
         preferences.allowsContentJavaScript = true
+        if let target = navigationAction.request.url, target.path.contains("/downloads/") {
+            AppLogger.info("⟐ AO3 下载链接导航动作", context: ["url": target.absoluteString, "type": navigationAction.navigationType.rawValue])
+        }
         decisionHandler(.allow, preferences)
     }
 
@@ -495,12 +505,13 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
         lastMimeType = http.mimeType ?? "?"
         lastStatus = http.statusCode
         lastResponseURL = http.url?.absoluteString ?? ""
-        AppLogger.info("⟐ AO3 探测响应", context: ["mime": lastMimeType, "status": lastStatus, "url": lastResponseURL])
+        let isExport = http.url.map { Self.isExportDownload($0, mime: lastMimeType) } ?? false
+        AppLogger.info("⟐ AO3 探测响应", context: ["mime": lastMimeType, "status": lastStatus, "url": lastResponseURL, "export": isExport])
 
         // Exported work file: route the response through WKDownload so it lands on disk,
         // reusing this session's challenge cookie/ fingerprint; the importer reads the file
         // instead of relying on the document being scriptable in the WebView.
-        if let respURL = http.url, Self.isExportDownload(respURL) {
+        if let respURL = http.url, isExport {
             let key = respURL.path
             if downloadedKeys.contains(key) {
                 AppLogger.info("⟐ AO3 重复导出响应跳过落盘", context: ["url": lastResponseURL])
@@ -508,7 +519,7 @@ class BrowserState: NSObject, ObservableObject, WKNavigationDelegate, WKDownload
                 return
             }
             downloadedKeys.insert(key)
-            AppLogger.info("⟐ AO3 导出响应转下载器", context: ["url": lastResponseURL])
+            AppLogger.info("⟐ AO3 导出响应转下载器", context: ["url": lastResponseURL, "mime": lastMimeType])
             decisionHandler(.download)
             return
         }
@@ -1109,18 +1120,15 @@ struct BrowserPage: View {
         }
     }
 
-    /// 详情页加载完成后提前抓已渲染纯文本缓存；非详情页清空，避免串到别的作品。
+    /// 详情页加载完成后提前抓已渲染纯文本缓存；非详情页（导出页/挑战壳）不清空已缓存的
+    /// 详情页正文，兜底入库时仍可用上一份有效作品纯文本。短文本/挑战壳不覆盖现有缓存。
     private func capturePlainText(_ wv: WKWebView) async {
         let cur = wv.url?.absoluteString ?? browser.currentURL
-        guard Ao3WorkFetcher.isWorkDetail(cur) else {
-            cachedPlain = nil
-            cachedPlainURL = nil
-            return
-        }
+        guard Ao3WorkFetcher.isWorkDetail(cur) else { return }
         let text = await Self.readPlainText(wv)
-        guard !text.isEmpty, !Self.isChallengeStub(text) else {
-            cachedPlain = nil
-            cachedPlainURL = nil
+        // 短文本（挑战壳/JS 占位通常百来字）与挑战壳关键词都不顶替现有缓存。
+        guard !text.isEmpty, text.count >= Self.minPlainTextChars, !Self.isChallengeStub(text) else {
+            AppLogger.info("⟐ AO3 详情页纯文本过短或为挑战壳，保留旧缓存", context: ["chars": text.count, "url": cur])
             return
         }
         cachedPlain = text
@@ -1403,6 +1411,9 @@ struct BrowserPage: View {
                 "刷新此页面", "refresh this page", "请启用浏览器"]
             .contains { lower.contains($0) }
     }
+
+    /// 判定为有效作品纯文本的最小字数门槛；低于此值视为挑战壳/占位，不入兜底缓存。
+    private static let minPlainTextChars = 200
 
     /// The condition the old floating 轉碼 button appeared under.
     private var canTranscode: Bool {
