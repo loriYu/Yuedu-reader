@@ -41,7 +41,7 @@ enum Ao3Bootstrap {
     """
 
     /// 侧边/品牌栏毛玻璃半透兜底。
-    private static let sideGlassCSS = """
+    static let sideGlassCSS = """
     .side{background-color:rgba(255,255,255,0.5) !important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:0 !important;box-shadow:none !important}
     .brandbar{background:transparent !important}
     body.dark .side{background-color:rgba(32,32,32,0.65) !important}

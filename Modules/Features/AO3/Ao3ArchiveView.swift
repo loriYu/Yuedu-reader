@@ -28,6 +28,8 @@ struct Ao3ArchiveView: View {
     @State private var showBackupAlert = false
     /// WebView 协调器：导入完成后重放一次作品注入，刷新当前 fa 页列表。
     @State private var coordinator: Ao3ArchiveWebView.Coordinator?
+    /// 内置外观选择（default/frosted/receipt），持久化到本机；独立于前端个人皮肤列表。
+    @AppStorage("fa.skin.v1") private var skinKey: String = "default"
 
     private var coverBinding: Binding<Bool> {
         Binding(get: { openBookId != nil }, set: { if !$0 { openBookId = nil } })
@@ -49,6 +51,23 @@ struct Ao3ArchiveView: View {
                         }
                         .accessibilityLabel("关闭")
                     }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button { skinKey = "default" } label: {
+                            Label("默认外观", systemImage: skinKey == "default" ? "checkmark" : "")
+                        }
+                        Button { skinKey = "frosted" } label: {
+                            Label("磨砂玻璃", systemImage: skinKey == "frosted" ? "checkmark" : "")
+                        }
+                        Button { skinKey = "receipt" } label: {
+                            Label("超市小票", systemImage: skinKey == "receipt" ? "checkmark" : "")
+                        }
+                    } label: {
+                        Image(systemName: "paintbrush")
+                            .font(.system(size: 18))
+                    }
+                    .accessibilityLabel("外观皮肤")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -82,6 +101,8 @@ struct Ao3ArchiveView: View {
                 }
             }
             .onAppear {
+                coordinator?.skinKey = skinKey
+                coordinator?.applySkin()
                 coordinator?.resumeFrontend()
                 coordinator?.refreshWorks()
             }
@@ -89,6 +110,10 @@ struct Ao3ArchiveView: View {
             // 监听书库变化：探测浏览器入库 / 删除 / 标记后回到本页自动重放注入，无需重启或退出阅读器。
             .onReceive(store.objectWillChange) { _ in
                 coordinator?.refreshWorks()
+            }
+            .onChange(of: skinKey) { _, key in
+                coordinator?.skinKey = key
+                coordinator?.applySkin()
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -220,6 +245,8 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         weak var container: UIView?
         private let store: BookStore
         private let onOpenBook: (UUID) -> Void
+        /// 原生内置外观选择（default/frosted/receipt），由外层 @AppStorage 同步。
+        var skinKey: String = "default"
 
         init(store: BookStore, onOpenBook: @escaping (UUID) -> Void) {
             self.store = store
@@ -378,6 +405,57 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             wv.evaluateJavaScript(js)
         }
 
+        // MARK: 内置外观皮肤（原生 CSS 注入，独立于前端 IndexedDB 个人皮肤列表）
+
+        /// 读取预置皮肤 JSON 中的 globalUi CSS（纯模板，无图片/字体素材）。
+        private func loadSkinCSS(_ resource: String) -> String? {
+            let candidates = [
+                Bundle.main.url(forResource: resource, withExtension: "json", subdirectory: "FicArchive/skins"),
+                Bundle.main.url(forResource: resource, withExtension: "json")
+            ]
+            guard let url = candidates.compactMap({ $0 }).first,
+                  let data = try? Data(contentsOf: url),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let skins = root["skins"] as? [[String: Any]],
+                  let skin = skins.first,
+                  let appearance = skin["appearance"] as? [String: Any],
+                  let extras = appearance["skinExtras"] as? [String: Any],
+                  let globalUi = extras["globalUi"] as? [String: Any],
+                  let css = globalUi["source"] as? String else { return nil }
+            return css
+        }
+
+        /// 按当前 skinKey 把选定皮肤 CSS 注入页面；default 移除内置皮肤样式层。
+        /// FA 选择器别名 `.fa-card` 映射到真实卡片节点 `.a68-skin-target`。
+        func applySkin() {
+            guard let wv = webView else { return }
+            let resource: String?
+            switch skinKey {
+            case "frosted": resource = "FicArchive-Frosted-Glass"
+            case "receipt": resource = "FicArchive-Receipt-Universal"
+            default: resource = nil
+            }
+            var css: String?
+            if let resource, let raw = loadSkinCSS(resource) {
+                css = raw.replacingOccurrences(of: ".fa-card", with: ".a68-skin-target") + Ao3Bootstrap.sideGlassCSS
+            }
+            let js: String
+            if let css {
+                let mapped = Ao3Bootstrap.cssTemplate(css)
+                js = """
+                (function(){try{
+                  var s=document.getElementById('fa-native-skin');
+                  if(!s){s=document.createElement('style');s.id='fa-native-skin';document.head.appendChild(s);}
+                  s.textContent=\(mapped);
+                }catch(e){try{window.webkit.messageHandlers.faBridge.postMessage({action:'diag',message:'applySkin: '+(e&&e.message)});}catch(_){}}}
+                })();
+                """
+            } else {
+                js = "var s=document.getElementById('fa-native-skin');if(s)s.remove();"
+            }
+            wv.evaluateJavaScript(js)
+        }
+
         // MARK: WKUIDelegate
 
         /// 拦截 target=_blank，避免在 WKWebView 里开新窗口。
@@ -435,6 +513,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             applyWallpaper()
             applySoftwareThemeCSS()
+            applySkin()
             seedBuiltinSkins()
             // 页面重载后前端 state 已清空，重置签名保证本次注入必然重放。
             lastInjectionSignature = ""
