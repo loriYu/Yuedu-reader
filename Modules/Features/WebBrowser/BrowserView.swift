@@ -1042,7 +1042,7 @@ struct BrowserPage: View {
                     .environmentObject(store)
             }
         }
-        .alert("已存到书架", isPresented: $showSavedAlert) {
+        .alert("已加入书架", isPresented: $showSavedAlert) {
             Button("好", role: .cancel) {}
         }
         .alert(

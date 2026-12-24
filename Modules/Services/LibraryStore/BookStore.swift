@@ -174,6 +174,23 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         return records.first(where: { $0.source == sourceURL })
     }
 
+    /// AO3 入库判重：先 URL 快命中，再在 AO3 分组内按归一化标题 + 作者匹配，对齐旧仓
+    /// `findExisting`（作者非空才比作者，作者空只比标题）；回收站本不参与。只在带 AO3
+    /// sidecar 的记录内查找，避免和通用书架同名书误合。
+    func ao3Book(sourceURL: String, title: String, author: String) -> ReadingBook? {
+        if let byURL = book(sourceURL: sourceURL) { return byURL }
+        let titleKey = WorkMatchKey.title(title)
+        guard titleKey.count >= 2 else { return nil }
+        let authors = WorkMatchKey.knownAuthors([author]).map(WorkMatchKey.author).filter { !$0.isEmpty }
+        return records.first { rec in
+            guard rec.ao3 != nil, rec.ao3?.trashedAt == nil else { return false }
+            guard WorkMatchKey.title(rec.title) == titleKey else { return false }
+            if authors.isEmpty { return true }
+            let recAuthors = WorkMatchKey.knownAuthors([rec.author]).map(WorkMatchKey.author).filter { !$0.isEmpty }
+            return WorkMatchKey.authorKeysCompatible(authors, recAuthors)
+        }
+    }
+
     /// A shelf book's record — its summary, without the table of contents — found without
     /// building `books`, which filters every record on each access.
     func shelfRecord(id: UUID) -> ReadingBook? {

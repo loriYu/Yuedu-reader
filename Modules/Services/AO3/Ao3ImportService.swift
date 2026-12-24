@@ -38,12 +38,15 @@ final class Ao3ImportService {
     @discardableResult
     func importHTML(html: String, sourceURL: String) throws -> ReadingBook {
         let started = Date()
-        // 判重：下载落盘与脚本直连两条路径可能先后入库同一作品，已在库则复用已有本。
-        if let existing = store.book(sourceURL: sourceURL) {
+        let parsed = Ao3MetaParser.parse(html: html, sourceURL: sourceURL)
+
+        // 判重：URL 快命中 + AO3 分组内标题+作者归一化命中。下载落盘与脚本直连两条路径，
+        // 以及详情页书签本与导出入库本，sourceURL 可能不同（/works/ 与 /downloads/），
+        // 仅按 URL 会漏判，故补标题作者匹配；命中即复用已有本，不重复 insert。
+        if let existing = store.ao3Book(sourceURL: sourceURL, title: parsed.title, author: parsed.author) {
             AppLogger.info("⟐ AO3 已在库，跳过重复入库", context: ["title": existing.title, "sourceURL": sourceURL])
             return existing
         }
-        let parsed = Ao3MetaParser.parse(html: html, sourceURL: sourceURL)
 
         // Strip tags but keep block-level line breaks; the TXT pipeline then parses chapters.
         let plainText = html.strippedHTML
