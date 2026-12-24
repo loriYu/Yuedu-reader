@@ -179,9 +179,13 @@ struct AppearanceCardBackgroundView: View {
         .toolbarTitleDisplayMode(.inline)
         .themedAppSurface(for: .settings)
         .sheet(isPresented: $showSliceEditor) {
-            SliceEditorSheet(layer: layer, onApply: { next in
-                updateLayer { $0 = next }
-            })
+            SliceEditorSheet(
+                layer: layer,
+                globalPadX: settings.bookshelfCardHorizontalPadding,
+                globalPadY: settings.bookshelfCardVerticalPadding,
+                onApply: { next in
+                    updateLayer { $0 = next }
+                })
         }
         .alert(
             localized("匯入失敗"),
@@ -386,20 +390,40 @@ struct AppearanceCardBackgroundView: View {
 
 private struct SliceEditorSheet: View {
     let layer: AppearanceCardBackgroundLayer
+    let globalPadX: Double
+    let globalPadY: Double
     let onApply: (AppearanceCardBackgroundLayer) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var slices: ReaderStyleImageSlices
+    @State private var direction: AppearanceCardBackgroundLayer.SliceDirection
+    @State private var bandScale: Double
+    @State private var padTop: Double
+    @State private var padBottom: Double
+    @State private var padLeft: Double
+    @State private var padRight: Double
+    /// Index order: top, bottom, left, right. True once the user edits that side;
+    /// untouched sides write back nil and keep following the global card padding.
+    @State private var padEdited: [Bool]
 
-    init(layer: AppearanceCardBackgroundLayer, onApply: @escaping (AppearanceCardBackgroundLayer) -> Void) {
+    init(layer: AppearanceCardBackgroundLayer,
+         globalPadX: Double,
+         globalPadY: Double,
+         onApply: @escaping (AppearanceCardBackgroundLayer) -> Void) {
         self.layer = layer
+        self.globalPadX = globalPadX
+        self.globalPadY = globalPadY
         self.onApply = onApply
         _slices = State(initialValue: ReaderStyleImageSlices(
-            top: layer.sliceTop,
-            right: layer.sliceRight,
-            bottom: layer.sliceBottom,
-            left: layer.sliceLeft
-        ))
+            top: layer.sliceTop, right: layer.sliceRight, bottom: layer.sliceBottom, left: layer.sliceLeft))
+        _direction = State(initialValue: layer.sliceDirection)
+        _bandScale = State(initialValue: layer.bandScale)
+        _padTop = State(initialValue: layer.padTop ?? globalPadY)
+        _padBottom = State(initialValue: layer.padBottom ?? globalPadY)
+        _padLeft = State(initialValue: layer.padLeft ?? globalPadX)
+        _padRight = State(initialValue: layer.padRight ?? globalPadX)
+        _padEdited = State(initialValue: [layer.padTop != nil, layer.padBottom != nil,
+                                         layer.padLeft != nil, layer.padRight != nil])
     }
 
     private var image: UIImage? {
@@ -407,12 +431,18 @@ private struct SliceEditorSheet: View {
         return AppearanceCardBackgroundImageStore.shared.image(fileName: name)
     }
 
-    private var sliceCopy: AppearanceCardBackgroundLayer {
+    private var copy: AppearanceCardBackgroundLayer {
         var copy = layer
         copy.sliceTop = slices.top
         copy.sliceBottom = slices.bottom
         copy.sliceLeft = slices.left
         copy.sliceRight = slices.right
+        copy.sliceDirection = direction
+        copy.bandScale = bandScale
+        copy.padTop = padEdited[0] ? padTop : nil
+        copy.padBottom = padEdited[1] ? padBottom : nil
+        copy.padLeft = padEdited[2] ? padLeft : nil
+        copy.padRight = padEdited[3] ? padRight : nil
         return copy
     }
 
@@ -420,41 +450,104 @@ private struct SliceEditorSheet: View {
         { v in "\(Int((v * 100).rounded()))%" }
     }
 
+    private func padBinding(_ index: Int,
+                            get: @escaping () -> Double,
+                            set: @escaping (Double) -> Void) -> Binding<Double> {
+        Binding(
+            get: get,
+            set: { newValue in
+                set(newValue)
+                padEdited[index] = true
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                // 内容边距：文字安全区（橙框）+ 边框花纹粗细（边饰大小）。
                 Section {
                     if let image {
-                        NineSliceGuideEditor(image: image, slices: $slices)
+                        ContentPaddingFrameEditor(
+                            image: image,
+                            padTop: $padTop, padBottom: $padBottom,
+                            padLeft: $padLeft, padRight: $padRight,
+                            markEdited: { padEdited[$0] = true }
+                        )
                     } else {
                         Text("暂无背景图")
                             .foregroundStyle(DSColor.textSecondary)
                             .frame(maxWidth: .infinity, maxHeight: 200)
                     }
-                } footer: {
-                    Text("拖动图上四条虚线帽块线：线外四角与四边固定不拉伸，中间区域被拉伸；也可在下方滑块微调。")
-                }
-                Section {
                     SettingsSliderRow(
                         title: "上边距", systemImage: "arrow.up",
+                        valueText: paddingText(padTop), value: padBinding(0, get: { padTop }, set: { padTop = $0 }),
+                        range: 0...32, step: 1
+                    )
+                    SettingsSliderRow(
+                        title: "下边距", systemImage: "arrow.down",
+                        valueText: paddingText(padBottom), value: padBinding(1, get: { padBottom }, set: { padBottom = $0 }),
+                        range: 0...32, step: 1
+                    )
+                    SettingsSliderRow(
+                        title: "左边距", systemImage: "arrow.left",
+                        valueText: paddingText(padLeft), value: padBinding(2, get: { padLeft }, set: { padLeft = $0 }),
+                        range: 0...32, step: 1
+                    )
+                    SettingsSliderRow(
+                        title: "右边距", systemImage: "arrow.right",
+                        valueText: paddingText(padRight), value: padBinding(3, get: { padRight }, set: { padRight = $0 }),
+                        range: 0...32, step: 1
+                    )
+                    SettingsSliderRow(
+                        title: "边饰大小", systemImage: "square.dashed",
+                        valueText: percent(bandScale),
+                        value: Binding(
+                            get: { bandScale },
+                            set: { bandScale = $0 }
+                        ),
+                        range: 0.2...1.5, step: 0.05
+                    )
+                } header: {
+                    Text("內容邊距")
+                } footer: {
+                    Text("橙框是卡片內文字與圖標能佔的安全區；邊飾大小控制原圖在卡片上的顯示比例，越小邊框花紋越細。")
+                }
+
+                // 拉伸位置：绿线帽块 + 方向分段。
+                Section {
+                    Picker(selection: $direction) {
+                        Text("全部").tag(AppearanceCardBackgroundLayer.SliceDirection.all)
+                        Text("水平").tag(AppearanceCardBackgroundLayer.SliceDirection.horizontal)
+                        Text("垂直").tag(AppearanceCardBackgroundLayer.SliceDirection.vertical)
+                    } label: {
+                        Text("拉伸位置")
+                    }
+                    if let image {
+                        NineSliceGuideEditor(image: image, slices: $slices)
+                    }
+                    SettingsSliderRow(
+                        title: "上切線", systemImage: "line.horizontal",
                         valueText: percent(slices.top), value: sliceBinding(\.top),
                         range: 0...0.49, step: 0.01
                     )
                     SettingsSliderRow(
-                        title: "下边距", systemImage: "arrow.down",
+                        title: "下切線", systemImage: "line.horizontal",
                         valueText: percent(slices.bottom), value: sliceBinding(\.bottom),
                         range: 0...0.49, step: 0.01
                     )
                     SettingsSliderRow(
-                        title: "左边距", systemImage: "arrow.left",
+                        title: "左切線", systemImage: "line.vertical",
                         valueText: percent(slices.left), value: sliceBinding(\.left),
                         range: 0...0.49, step: 0.01
                     )
                     SettingsSliderRow(
-                        title: "右边距", systemImage: "arrow.right",
+                        title: "右切線", systemImage: "line.vertical",
                         valueText: percent(slices.right), value: sliceBinding(\.right),
                         range: 0...0.49, step: 0.01
                     )
+                } footer: {
+                    Text("綠線圍出的範圍會被拉長，線外四角與四邊原樣保留；放在沒有圖案的空白處，花紋才不會變形。")
                 }
             }
             .navigationTitle("9-Slice 拉伸")
@@ -462,11 +555,18 @@ private struct SliceEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("重置") {
                         slices = ReaderStyleImageSlices(top: 0, right: 0, bottom: 0, left: 0)
+                        direction = .all
+                        bandScale = 1
+                        padTop = globalPadY
+                        padBottom = globalPadY
+                        padLeft = globalPadX
+                        padRight = globalPadX
+                        padEdited = [false, false, false, false]
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("确定") {
-                        onApply(sliceCopy)
+                        onApply(copy)
                         dismiss()
                     }
                 }
@@ -479,6 +579,103 @@ private struct SliceEditorSheet: View {
             get: { slices[keyPath: keyPath] },
             set: { slices[keyPath: keyPath] = $0 }
         )
+    }
+
+    private func paddingText(_ value: Double) -> String {
+        String(format: "%d pt", Int(value.rounded()))
+    }
+}
+
+/// 橙色内容安全区预览：在背景图上画内缩橙框，四边与四角圆点可拖拽调整四向边距。
+private struct ContentPaddingFrameEditor: View {
+    let image: UIImage
+    @Binding var padTop: Double
+    @Binding var padBottom: Double
+    @Binding var padLeft: Double
+    @Binding var padRight: Double
+    let markEdited: (Int) -> Void
+
+    private static let height: CGFloat = 200
+    private static let space = "content-padding-frame"
+    private static let handle: CGFloat = 14
+
+    var body: some View {
+        GeometryReader { proxy in
+            let frame = NineSliceGuideEditor.fittedRect(for: image.size, in: proxy.size)
+            ZStack(alignment: .topLeading) {
+                Image(uiImage: image)
+                    .resizable()
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
+                    .accessibilityHidden(true)
+                // 内缩橙框：pt 按预览 1:1 映射。
+                let inset = CGRect(
+                    x: frame.minX + padLeft,
+                    y: frame.minY + padTop,
+                    width: max(0, frame.width - padLeft - padRight),
+                    height: max(0, frame.height - padTop - padBottom)
+                )
+                Rectangle()
+                    .stroke(Color.orange, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .frame(width: inset.width, height: inset.height)
+                    .offset(x: inset.minX, y: inset.minY)
+                // 四角圆点。
+                ForEach(Array(Corner.allCases), id: \.self) { corner in
+                    Circle()
+                        .fill(Color.orange)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                        .frame(width: Self.handle, height: Self.handle)
+                        .position(corner.point(in: inset))
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                                .onChanged { drag in
+                                    dragCorner(corner, translation: drag.translation, in: frame)
+                                }
+                        )
+                }
+            }
+            .coordinateSpace(name: Self.space)
+        }
+        .frame(height: Self.height)
+        .padding(.vertical, DSSpacing.sm)
+    }
+
+    private func dragCorner(_ corner: Corner, translation: CGSize, in frame: CGRect) {
+        switch corner {
+        case .topLeft:
+            padTop = clamp(padTop - translation.height)
+            padLeft = clamp(padLeft - translation.width)
+            markEdited(0); markEdited(2)
+        case .topRight:
+            padTop = clamp(padTop - translation.height)
+            padRight = clamp(padRight + translation.width)
+            markEdited(0); markEdited(3)
+        case .bottomLeft:
+            padBottom = clamp(padBottom + translation.height)
+            padLeft = clamp(padLeft - translation.width)
+            markEdited(1); markEdited(2)
+        case .bottomRight:
+            padBottom = clamp(padBottom + translation.height)
+            padRight = clamp(padRight + translation.width)
+            markEdited(1); markEdited(3)
+        }
+    }
+
+    private func clamp(_ value: Double) -> Double {
+        min(max(value, 0), 32)
+    }
+
+    private enum Corner: CaseIterable {
+        case topLeft, topRight, bottomLeft, bottomRight
+
+        func point(in rect: CGRect) -> CGPoint {
+            switch self {
+            case .topLeft: CGPoint(x: rect.minX, y: rect.minY)
+            case .topRight: CGPoint(x: rect.maxX, y: rect.minY)
+            case .bottomLeft: CGPoint(x: rect.minX, y: rect.maxY)
+            case .bottomRight: CGPoint(x: rect.maxX, y: rect.maxY)
+            }
+        }
     }
 }
 

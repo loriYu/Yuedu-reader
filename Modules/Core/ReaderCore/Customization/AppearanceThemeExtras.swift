@@ -12,6 +12,16 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
         case nineSlice
     }
 
+    /// Which direction the middle band may stretch in nine-slice mode.
+    enum SliceDirection: String, Codable, Sendable {
+        /// Stretch both horizontally and vertically; for an ornamented border.
+        case all
+        /// Stretch only horizontally; height stays fixed. For a horizontal strip.
+        case horizontal
+        /// Stretch only vertically; width stays fixed. For a vertical strip.
+        case vertical
+    }
+
     var imageFileName: String?
     var mode: Mode
     /// Cap insets for `nineSlice`, as a **fraction of the image's own size** rather
@@ -21,6 +31,17 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
     var sliceLeft: Double
     var sliceBottom: Double
     var sliceRight: Double
+    /// Stretch direction inside nine-slice mode.
+    var sliceDirection: SliceDirection
+    /// Cap-band display width relative to the slice fractions: 1 = follow the slice
+    /// fractions; smaller values draw the border ornament thinner.
+    var bandScale: Double
+    /// Per-side card content insets (pt), overriding the global card padding.
+    /// Nil = fall back to the global vertical/horizontal padding.
+    var padTop: Double?
+    var padBottom: Double?
+    var padLeft: Double?
+    var padRight: Double?
     var imageOpacity: Double
     /// Painted under the artwork, and used alone when there is no artwork.
     var fillHex: UInt32?
@@ -42,6 +63,12 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
         sliceLeft: Double = 0,
         sliceBottom: Double = 0,
         sliceRight: Double = 0,
+        sliceDirection: SliceDirection = .all,
+        bandScale: Double = 1,
+        padTop: Double? = nil,
+        padBottom: Double? = nil,
+        padLeft: Double? = nil,
+        padRight: Double? = nil,
         imageOpacity: Double = 1,
         fillHex: UInt32? = nil,
         fillOpacity: Double = 1,
@@ -60,6 +87,12 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
         self.sliceBottom = bottom
         self.sliceLeft = leading
         self.sliceRight = trailing
+        self.sliceDirection = sliceDirection
+        self.bandScale = min(max(bandScale.isFinite ? bandScale : 1, 0.2), 1.5)
+        self.padTop = padTop.map { Self.clampPad($0) }
+        self.padBottom = padBottom.map { Self.clampPad($0) }
+        self.padLeft = padLeft.map { Self.clampPad($0) }
+        self.padRight = padRight.map { Self.clampPad($0) }
         self.imageOpacity = min(max(imageOpacity, 0), 1)
         self.fillHex = fillHex.map { $0 & 0xFFFFFF }
         self.fillOpacity = min(max(fillOpacity.isFinite ? fillOpacity : 1, 0), 1)
@@ -76,6 +109,11 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
         return (first, second)
     }
 
+    /// Card content inset in pt, same range as the global card padding.
+    private static func clampPad(_ value: Double) -> Double {
+        min(max(value.isFinite ? value : 0, 0), 32)
+    }
+
     /// Nothing to draw — the caller keeps the plain themed surface.
     var isEmpty: Bool {
         imageFileName == nil && fillHex == nil && (borderHex == nil || borderWidth <= 0)
@@ -83,6 +121,7 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case imageFileName, mode, sliceTop, sliceLeft, sliceBottom, sliceRight
+        case sliceDirection, bandScale, padTop, padBottom, padLeft, padRight
         case imageOpacity, fillHex, fillOpacity, borderHex, borderWidth, borderOpacity, borderEnabled
     }
 
@@ -105,6 +144,12 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
             sliceLeft: try c.decodeIfPresent(Double.self, forKey: .sliceLeft) ?? 0,
             sliceBottom: try c.decodeIfPresent(Double.self, forKey: .sliceBottom) ?? 0,
             sliceRight: try c.decodeIfPresent(Double.self, forKey: .sliceRight) ?? 0,
+            sliceDirection: try c.decodeIfPresent(SliceDirection.self, forKey: .sliceDirection) ?? .all,
+            bandScale: try c.decodeIfPresent(Double.self, forKey: .bandScale) ?? 1,
+            padTop: try c.decodeIfPresent(Double.self, forKey: .padTop),
+            padBottom: try c.decodeIfPresent(Double.self, forKey: .padBottom),
+            padLeft: try c.decodeIfPresent(Double.self, forKey: .padLeft),
+            padRight: try c.decodeIfPresent(Double.self, forKey: .padRight),
             imageOpacity: imageOpacity,
             fillHex: try c.decodeIfPresent(UInt32.self, forKey: .fillHex),
             fillOpacity: try c.decodeIfPresent(Double.self, forKey: .fillOpacity) ?? legacyFillOpacity,

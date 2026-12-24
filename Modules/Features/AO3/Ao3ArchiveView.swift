@@ -281,6 +281,11 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             let padX = settings.bookshelfCardHorizontalPadding
             let padY = settings.bookshelfCardVerticalPadding
             let layer = settings.customCardBackground?.layer(for: scheme)
+            let padTop = layer?.padTop ?? padY
+            let padBottom = layer?.padBottom ?? padY
+            let padLeft = layer?.padLeft ?? padX
+            let padRight = layer?.padRight ?? padX
+            let bandScale = layer?.bandScale ?? 1
 
             let fillAlpha = 1 - fillOpacity
             var bgImage: String?
@@ -315,14 +320,15 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
             css += "body,#view{background-color:transparent!important;background-image:none!important;}\n"
 
-            css += ".work,.panel{background-color:\(paper.faCSS(alpha: fillAlpha))!important;border-radius:\(corner)px!important;padding:\(padY)px \(padX)px!important;"
+            css += ".work,.panel{background-color:\(paper.faCSS(alpha: fillAlpha))!important;border-radius:\(corner)px!important;padding:\(padTop)px \(padRight)px \(padBottom)px \(padLeft)px!important;"
             if let bgImage {
                 if hasSlice {
                     // 九宫切片：fill 保留中心块铺满内容区；stretch 拉伸中间纸纹，四角帽块不被拉粗/压扁。
                     let slice = "\(sliceTop * 100)% \(sliceRight * 100)% \(sliceBottom * 100)% \(sliceLeft * 100)%"
                     // 帽块显示带宽跟随切片分数：top/bottom 相对卡片高、left/right 相对卡片宽，
                     // 与原生 capInsets 的边带口径一致；固定倍数会把帽块压进 12px 边带导致压扁。
-                    let band = "\(sliceTop * 100)% \(sliceRight * 100)% \(sliceBottom * 100)% \(sliceLeft * 100)%"
+                    // 帽块显示带宽 = 切片分数 × 边饰倍数；边饰越小，边框花纹越细。
+                    let band = "\(sliceTop * 100 * bandScale)% \(sliceRight * 100 * bandScale)% \(sliceBottom * 100 * bandScale)% \(sliceLeft * 100 * bandScale)%"
                     css += "border-image-source:url('\(bgImage)')!important;"
                     css += "border-image-slice:\(slice) fill!important;"
                     css += "border-image-width:\(band)!important;border-image-outset:0!important;border-image-repeat:stretch!important;"

@@ -1995,13 +1995,23 @@ struct BookRow: View {
                 }
             }
         }
-        .padding(.horizontal, settings.bookshelfCardHorizontalPadding)
-        .padding(.vertical, settings.bookshelfCardVerticalPadding)
+        .padding(.top, cardPadTop)
+        .padding(.bottom, cardPadBottom)
+        .padding(.leading, cardPadLeft)
+        .padding(.trailing, cardPadRight)
         .interfaceCardSurface(
             in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous),
             paintsCardArtwork: true
         )
     }
+
+    private var cardLayer: AppearanceCardBackgroundLayer? {
+        settings.customCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
+    }
+    private var cardPadTop: Double { cardLayer?.padTop ?? settings.bookshelfCardVerticalPadding }
+    private var cardPadBottom: Double { cardLayer?.padBottom ?? settings.bookshelfCardVerticalPadding }
+    private var cardPadLeft: Double { cardLayer?.padLeft ?? settings.bookshelfCardHorizontalPadding }
+    private var cardPadRight: Double { cardLayer?.padRight ?? settings.bookshelfCardHorizontalPadding }
 
     private var displayIntro: String? {
         for candidate in [book.customIntro, book.sourceIntro, book.ao3?.summary] {
@@ -2410,6 +2420,7 @@ private struct BookshelfFolderRow: View {
     var onRename: () -> Void = {}
     var onDissolve: () -> Void = {}
     @State private var confirmsDissolving = false
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = GlobalSettings.shared
 
     var body: some View {
@@ -2451,8 +2462,10 @@ private struct BookshelfFolderRow: View {
                 }
             }
         }
-        .padding(.horizontal, settings.bookshelfCardHorizontalPadding)
-        .padding(.vertical, settings.bookshelfCardVerticalPadding)
+        .padding(.top, folderPadTop)
+        .padding(.bottom, folderPadBottom)
+        .padding(.leading, folderPadLeft)
+        .padding(.trailing, folderPadRight)
         .interfaceCardSurface(
             in: RoundedRectangle(cornerRadius: settings.bookshelfCardCornerRadius, style: .continuous),
             paintsCardArtwork: true
@@ -2471,6 +2484,14 @@ private struct BookshelfFolderRow: View {
         }
         .accessibilityIdentifier("home_group_folder")
     }
+
+    private var folderLayer: AppearanceCardBackgroundLayer? {
+        settings.customCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
+    }
+    private var folderPadTop: Double { folderLayer?.padTop ?? settings.bookshelfCardVerticalPadding }
+    private var folderPadBottom: Double { folderLayer?.padBottom ?? settings.bookshelfCardVerticalPadding }
+    private var folderPadLeft: Double { folderLayer?.padLeft ?? settings.bookshelfCardHorizontalPadding }
+    private var folderPadRight: Double { folderLayer?.padRight ?? settings.bookshelfCardHorizontalPadding }
 }
 
 /// A group on 全部 in the grid: its folder in a book's cover's place, its name in the
