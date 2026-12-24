@@ -14,6 +14,7 @@ import UIKit
 struct Ao3ArchiveView: View {
     @EnvironmentObject private var store: BookStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     /// 由 fullScreenCover 弹出时置 true，左上角显示「完成」关闭按钮；
     /// push 进导航栈时保持 false，沿用系统自带返回，避免重复。
     var showCloseButton: Bool = false
@@ -78,6 +79,15 @@ struct Ao3ArchiveView: View {
                 if let id = openBookId {
                     BookReaderView(bookId: id)
                         .environmentObject(store)
+                }
+            }
+            .onAppear { coordinator?.resumeFrontend() }
+            .onDisappear { coordinator?.suspendFrontend() }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active: coordinator?.resumeFrontend()
+                case .background, .inactive: coordinator?.suspendFrontend()
+                default: break
                 }
             }
     }
@@ -237,6 +247,16 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         func refreshWorks() {
             AppLogger.info("⟐ AO3 返回阅读后重放作品注入，刷新进度/状态", context: ["books": store.books.count])
             injectWorks()
+        }
+
+        /// 切走书库 / 退后台：暂停前端定时器与 CSS 动画，压住离屏发热。
+        func suspendFrontend() {
+            webView?.evaluateJavaScript("globalThis.__faSuspend && globalThis.__faSuspend()")
+        }
+
+        /// 切回书库 / 回前台：恢复前端。
+        func resumeFrontend() {
+            webView?.evaluateJavaScript("globalThis.__faResume && globalThis.__faResume()")
         }
 
         // MARK: 软件主题外壳

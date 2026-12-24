@@ -675,6 +675,13 @@ final class TTSCoordinator: ObservableObject {
     private var nowPlayingElapsed: TimeInterval = 0
     private var nowPlayingDuration: TimeInterval = 1
     private var nowPlayingStartedAt: Date?
+    /// Last MPNowPlayingInfoCenter write's non-time fingerprint. The engine fires both
+    /// `onPlaybackStarted` and `onSegmentChanged` for the same segment, so the same surfaces
+    /// can be refreshed twice within one frame; a matching fingerprint inside a short window
+    /// skips the second write. Elapsed playback time is deliberately excluded: it ticks even
+    /// when the rest of the surface is unchanged.
+    private var lastNowPlayingFingerprint: String?
+    private var lastNowPlayingWrittenAt: Date?
     private var audioInterruptionCancellable: AnyCancellable?
     private var routeChangeCancellable: AnyCancellable?
     private var mediaServicesResetCancellable: AnyCancellable?
@@ -1011,6 +1018,8 @@ final class TTSCoordinator: ObservableObject {
         nowPlayingElapsed = 0
         nowPlayingDuration = 1
         nowPlayingStartedAt = nil
+        lastNowPlayingFingerprint = nil
+        lastNowPlayingWrittenAt = nil
         currentSegmentIndex = 0
         totalSegments = 0
         currentSegmentText = ""
@@ -1477,6 +1486,19 @@ final class TTSCoordinator: ObservableObject {
         info[MPMediaItemPropertyPlaybackDuration] = max(nowPlayingDuration, 1)
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
+        // Same segment reports playback started and segment changed in quick succession; skip
+        // the redundant second center write when nothing but the elapsed clock moved.
+        let fingerprint = "\(displayNowPlayingTitle)|\(displayNowPlayingArtist)|\(nowPlayingChapterTitle)|"
+            + "\(isPlaying)|\(speechRate)|\(nowPlayingDuration)|\(nowPlayingArtwork == nil)|"
+            + "\(currentSegmentIndex)/\(totalSegments)"
+        if fingerprint == lastNowPlayingFingerprint,
+           let lastWrittenAt = lastNowPlayingWrittenAt,
+           Date().timeIntervalSince(lastWrittenAt) < 0.4 {
+            ttsLog("[TTS][NowPlaying] update skipped duplicate within window index=\(currentSegmentIndex)/\(totalSegments)")
+            return
+        }
+        lastNowPlayingFingerprint = fingerprint
+        lastNowPlayingWrittenAt = Date()
         // Carries the artwork to the system on every segment; timed apart from the segment
         // around it.
         SourcePerfTrace.span("tts.nowPlaying", thresholdMs: 5) {
