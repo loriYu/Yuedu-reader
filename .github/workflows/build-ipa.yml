@@ -15,7 +15,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
       - name: Checkout
@@ -34,10 +34,9 @@ jobs:
           restore-keys: |
             spm-${{ runner.os }}-${{ inputs.configuration || 'Release' }}-
 
-      - name: Select Xcode 26.2
+      - name: Show toolchain
         run: |
           ls /Applications | grep -i Xcode || true
-          sudo xcode-select -s /Applications/Xcode_26.2.app
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
