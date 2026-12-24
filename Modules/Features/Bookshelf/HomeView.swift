@@ -1933,8 +1933,8 @@ struct BookRow: View {
     var swipeIsOffered: Bool = false
 
     /// 普通书行封面尺寸。文件夹缩略图用独立的 `BookshelfFolderRow.folderCoverSize`。
-    /// 图一目标比例约 1:1.4，封面竖长，宽度不再压窄右侧文字区。
-    static let coverSize = CGSize(width: 56, height: 82)
+    /// 图一目标比例约 1:1.4（宽:高 ≈ 0.71），封面竖长，宽度不再压窄右侧文字区。
+    static let coverSize = CGSize(width: 64, height: 90)
     private let coverW: CGFloat = BookRow.coverSize.width
     private let coverH: CGFloat = BookRow.coverSize.height
     @State private var coverFrame = BookshelfCoverFrameBox()
@@ -1977,24 +1977,6 @@ struct BookRow: View {
                 rowContent
             } else {
                 Button(action: openBook) { rowContent }
-
-                VStack {
-                    Spacer(minLength: 0)
-                    HStack(spacing: 12) {
-                        if book.offlineDownloadState == .downloading {
-                            BookSyncIndicator(progress: offlineDownloadProgress)
-                        }
-                        BookOverflowMenu(
-                            iconSize: 16,
-                            isPinned: book.isPinned,
-                            onEdit: onEdit,
-                            onDelete: onDelete,
-                            onShowWork: onShowWork,
-                            onTogglePin: onTogglePin,
-                            onExportTXT: onExportTXT
-                        )
-                    }
-                }
             }
         }
         .padding(.top, cardPadTop)
@@ -2090,11 +2072,31 @@ struct BookRow: View {
                     }
                 }
 
-                if !metaParts.isEmpty {
-                    Text(metaParts.joined(separator: " · "))
-                        .font(DSFont.caption2)
-                        .foregroundColor(DSColor.textSecondary)
-                        .lineLimit(1)
+                progressRow
+
+                // 元信息行：格式 · 大小 · 字数；三点菜单贴本行最右。
+                HStack(spacing: 6) {
+                    if !metaParts.isEmpty {
+                        Text(metaParts.joined(separator: " · "))
+                            .font(DSFont.caption2)
+                            .foregroundColor(DSColor.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if !isEditing && book.offlineDownloadState == .downloading {
+                        BookSyncIndicator(progress: offlineDownloadProgress)
+                    }
+                    if !isEditing {
+                        BookOverflowMenu(
+                            iconSize: 16,
+                            isPinned: book.isPinned,
+                            onEdit: onEdit,
+                            onDelete: onDelete,
+                            onShowWork: onShowWork,
+                            onTogglePin: onTogglePin,
+                            onExportTXT: onExportTXT
+                        )
+                    }
                 }
 
                 if let intro = displayIntro {
@@ -2112,12 +2114,9 @@ struct BookRow: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-
-                progressRow
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 2)
-
-            Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
     }

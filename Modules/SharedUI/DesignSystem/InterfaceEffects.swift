@@ -250,6 +250,10 @@ private struct AppearanceCardArtwork: View {
                 "fillHex": layer.fillHex.map { String(format: "#%06X", $0) } ?? "nil",
                 "fillOpacity": layer.fillOpacity,
                 "mode": layer.mode.rawValue,
+                "slice": "\(String(format: "%.2f", layer.sliceTop))/\(String(format: "%.2f", layer.sliceRight))/\(String(format: "%.2f", layer.sliceBottom))/\(String(format: "%.2f", layer.sliceLeft))",
+                "bandScale": layer.bandScale,
+                "direction": layer.sliceDirection.rawValue,
+                "pad": "\(layer.padTop.map { String(format: "%.0f", $0) } ?? "-")/\(layer.padBottom.map { String(format: "%.0f", $0) } ?? "-")/\(layer.padLeft.map { String(format: "%.0f", $0) } ?? "-")/\(layer.padRight.map { String(format: "%.0f", $0) } ?? "-")",
                 "borderHex": layer.borderHex.map { String(format: "#%06X", $0) } ?? "nil",
                 "borderWidth": layer.borderWidth,
                 "paintOpacity": paintOpacity
@@ -268,17 +272,65 @@ private struct AppearanceCardArtwork: View {
         case .stretch:
             Image(uiImage: image).resizable()
         case .nineSlice:
-            // Cap insets are stored as fractions of the image, so they survive the
-            // store's downsampling; SwiftUI wants them in the image's own points.
-            Image(uiImage: image).resizable(
-                capInsets: EdgeInsets(
-                    top: image.size.height * layer.sliceTop,
-                    leading: image.size.width * layer.sliceLeft,
-                    bottom: image.size.height * layer.sliceBottom,
-                    trailing: image.size.width * layer.sliceRight
-                ),
-                resizingMode: .stretch
-            )
+            // 标准九宫自绘：四角/四边帽块固定不压扁，中心条带按方向拉伸；
+            // 帽块显示带宽跟随切片分数 × 边饰倍数（bandScale）。
+            NineSlicedImage(image: image, layer: layer)
+        }
+    }
+}
+
+/// 标准九宫（nine-patch）卡片背景：四角保留源图比例，四边帽块沿各自轴向拉伸，
+/// 中心块铺满卡片；帽块带宽 = 切片分数 × 边饰倍数。替代 SwiftUI 自带 capInsets
+/// 无法接入边饰倍数与拉伸方向的简化路径。
+private struct NineSlicedImage: View {
+    let image: UIImage
+    let layer: AppearanceCardBackgroundLayer
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard let cg = image.cgImage, size.width > 0, size.height > 0 else { return }
+            let sw = CGFloat(cg.width)
+            let sh = CGFloat(cg.height)
+            guard sw > 0, sh > 0 else { return }
+
+            let band = max(layer.bandScale, 0.2)
+            // 源图帽块（像素）。
+            let sL = sw * layer.sliceLeft
+            let sR = sw * layer.sliceRight
+            let sT = sh * layer.sliceTop
+            let sB = sh * layer.sliceBottom
+            // 目标帽块带宽（占卡片尺寸的比例 × 边饰倍数），对侧帽块不相交。
+            let dL = min(size.width * layer.sliceLeft * band, size.width * 0.5)
+            let dR = min(size.width * layer.sliceRight * band, size.width * 0.5)
+            let dT = min(size.height * layer.sliceTop * band, size.height * 0.5)
+            let dB = min(size.height * layer.sliceBottom * band, size.height * 0.5)
+
+            let srcX: [CGFloat] = [0, sL, sw - sR, sw]
+            let srcY: [CGFloat] = [0, sT, sh - sB, sh]
+            let dstX: [CGFloat] = [0, dL, size.width - dR, size.width]
+            let dstY: [CGFloat] = [0, dT, size.height - dB, size.height]
+
+            for row in 0..<3 {
+                for col in 0..<3 {
+                    let src = CGRect(
+                        x: srcX[col], y: srcY[row],
+                        width: srcX[col + 1] - srcX[col],
+                        height: srcY[row + 1] - srcY[row]
+                    )
+                    let dst = CGRect(
+                        x: dstX[col], y: dstY[row],
+                        width: dstX[col + 1] - dstX[col],
+                        height: dstY[row + 1] - dstY[row]
+                    )
+                    guard src.width >= 1, src.height >= 1,
+                          dst.width > 0.1, dst.height > 0.1,
+                          let piece = cg.cropping(to: src) else { continue }
+                    let pieceImage = Image(
+                        uiImage: UIImage(cgImage: piece, scale: image.scale, orientation: .up)
+                    )
+                    ctx.draw(pieceImage, in: dst)
+                }
+            }
         }
     }
 }
