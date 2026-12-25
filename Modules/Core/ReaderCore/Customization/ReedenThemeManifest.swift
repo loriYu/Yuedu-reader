@@ -64,6 +64,8 @@ struct ReedenThemeVariant: Decodable {
     var cardBackgroundImageFit: String?
     var cardBackgroundImageCenterSlice: ReedenRect?
     var cardBackgroundImageContentSlice: ReedenRect?
+    var cardBackgroundImageOpacity: Double?
+    var cardBackgroundImageNineSliceScale: Double?
 
     var coverGalleryId: String?
     var navbarPackId: String?

@@ -134,7 +134,9 @@ enum ReedenThemeImporter {
         let text = ReedenValue.color(variant.foregroundColor)
         let accent = ReedenValue.color(variant.primaryColor) ?? ReedenValue.color(variant.accentColor)
         let bar = ReedenValue.color(variant.tabBackgroundColor) ?? ReedenValue.color(variant.cardColor)
-        let dialogue = ReedenValue.color(variant.mutedColor) ?? ReedenValue.color(variant.cardColor)
+        let dialogue = ReedenValue.color(variant.dialogBackgroundColor)
+            ?? ReedenValue.color(variant.mutedColor)
+            ?? ReedenValue.color(variant.cardColor)
         guard background != nil || text != nil || accent != nil else { return fallback }
         let sources = [background, text, accent, bar, dialogue].compactMap { $0 }
         let resolvedBackground = background?.rgb ?? fallback?.background ?? 0xF4F5F7
@@ -160,6 +162,12 @@ enum ReedenThemeImporter {
         )
         let darkPalette = dark.flatMap { palette($0, fallback: nil) }
 
+        // Reeden authors two text levels (foreground / muted foreground); ours are three.
+        // Our trio is all-or-nothing, so a missing level falls back to the next supplied one
+        // rather than leaving a level on the system label against two custom ones.
+        let lightText = textTrio(light)
+        let darkText = dark.map { textTrio($0) }
+
         result.themeFile = AppearanceThemeExportFile(
             format: AppearanceThemeExportFile.formatIdentifier,
             version: 1,
@@ -174,17 +182,27 @@ enum ReedenThemeImporter {
             darkTextHex: darkPalette?.text,
             darkBarHex: darkPalette?.bar,
             darkAccentHex: darkPalette?.accent,
-            darkDialogueHex: darkPalette?.dialogue
+            darkDialogueHex: darkPalette?.dialogue,
+            textPrimaryHex: lightText.primary,
+            textSecondaryHex: lightText.secondary,
+            textTertiaryHex: lightText.tertiary,
+            darkTextPrimaryHex: darkText?.primary,
+            darkTextSecondaryHex: darkText?.secondary,
+            darkTextTertiaryHex: darkText?.tertiary
         )
 
         if lightPalette.droppedAlpha || darkPalette?.droppedAlpha == true {
             notes.append(localized("主題顏色的透明度沒有對應設定，已以不透明顏色套用。"))
         }
-        // Reeden has two text levels (foreground / muted foreground); ours are three, and
-        // a partial trio is not applied (see `AppearanceCustomTheme.textColors`).
-        if light.foregroundColor != nil || light.mutedForegroundColor != nil {
-            notes.append(localized("全域文字顏色需要主要／次要／第三階三個都提供才會套用，這個外觀包只給了一部分。"))
-        }
+    }
+
+    /// Two-level Reeden text colours filled out to our three-level trio.
+    private static func textTrio(_ variant: ReedenThemeVariant)
+        -> (primary: UInt32?, secondary: UInt32?, tertiary: UInt32?) {
+        let primary = ReedenValue.rgb(variant.foregroundColor)
+        let secondary = ReedenValue.rgb(variant.mutedForegroundColor) ?? primary
+        let tertiary = secondary ?? primary
+        return (primary, secondary, tertiary)
     }
 
     // MARK: - Page background
@@ -302,6 +320,7 @@ enum ReedenThemeImporter {
             sliceRight: insets.right,
             fillHex: fill?.rgb,
             fillOpacity: fill?.alpha ?? 1,
+            imageOpacity: variant.cardBackgroundImageOpacity ?? 1,
             borderHex: border?.rgb,
             borderWidth: border == nil ? 0 : 1,
             borderOpacity: border?.alpha ?? 1
@@ -310,14 +329,15 @@ enum ReedenThemeImporter {
 
     // MARK: - Tab icons
 
-    /// Reeden's six tabs against our five (decided 2026-10-11): 首頁 is the discovery page,
-    /// so it lands on 探索; 功能 on RSS. 筆記 and 統計 have no tab here, and 搜索 keeps its
-    /// system icon because no Reeden tab is a search page.
+    /// Reeden's six tabs against our five (decided 2026-10-11, re-mapped 2026-12-25):
+    /// 首頁 is the discovery page, so it lands on 探索; 功能/聚合 lands on 資源庫; 筆記
+    /// fills 搜索; 統計 has no tab here and keeps its system icon. RSS is no longer drawn.
     static func tabIdentifier(for reedenTab: String) -> String? {
         switch reedenTab {
         case "bookshelf": return "bookshelf"
         case "home": return "explore"
-        case "feature": return "rss"
+        case "feature": return "library"
+        case "notes": return "search"
         case "settings": return "settings"
         default: return nil
         }
@@ -977,9 +997,15 @@ enum ReedenThemeImporter {
         if any({ $0.bookshelfCarouselImageUrls?.isEmpty == false }) {
             unmapped.append(localized("書架輪播圖"))
         }
-        if any({ $0.popoverColor != nil || $0.dialogBackgroundColor != nil
+        if any({ $0.popoverColor != nil
             || $0.dialogBackgroundBlur != nil || $0.popoverBackgroundBlur != nil }) {
-            unmapped.append(localized("彈出視窗與對話框配色"))
+            unmapped.append(localized("彈出視窗配色"))
+        }
+        if any({ $0.cardForegroundColor != nil }) {
+            unmapped.append(localized("卡片前景文字色"))
+        }
+        if any({ $0.dividerColor != nil }) {
+            unmapped.append(localized("分隔線色"))
         }
         if any({ $0.inputBackgroundColor != nil || $0.inputBorderColor != nil
             || $0.searchFieldBackgroundColor != nil || $0.searchFieldBorder != nil }) {

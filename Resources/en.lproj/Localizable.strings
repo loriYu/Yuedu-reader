@@ -3772,6 +3772,9 @@
 "卡片圓角與陰影" = "card corner radius and shadows";
 "啟動畫面不是圖片（例如影片），本 App 只支援圖片，已略過。" = "The launch screen isn't an image (for example, it's a video). This app supports only images, so it was skipped.";
 "彈出視窗與對話框配色" = "popover and dialog colors";
+"彈出視窗配色" = "popover colors";
+"卡片前景文字色" = "card foreground text color";
+"分隔線色" = "divider color";
 "書架底色" = "library background color";
 "書架輪播圖" = "library carousel images";
 "標題樣式「%@」的版型無法辨識，只套用了標題的對齊、大小與間距。" = "The layout of title style \"%@\" wasn't recognized, so only the title's alignment, size, and spacing were applied.";

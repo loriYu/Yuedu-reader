@@ -44,8 +44,8 @@ struct ReedenThemeRealPackTests {
         let data = try Self.packData("应用主题 - 铭 - 粉色小窝-未加密")
         let result = try await ReedenThemeImporter.parse(data)
 
-        // home / bookshelf / feature / settings; notes and statistics have no tab here.
-        #expect(Set(result.tabIcons.map(\.tabID)) == ["explore", "bookshelf", "rss", "settings"])
+        // home→explore, bookshelf→bookshelf, feature→library, settings→settings.
+        #expect(Set(result.tabIcons.map(\.tabID)) == ["explore", "bookshelf", "library", "settings"])
         // The SVGs were rasterized to PNG.
         for icon in result.tabIcons {
             #expect(ReedenThemeImporter.imageExtension(of: icon.image.data) == "png")

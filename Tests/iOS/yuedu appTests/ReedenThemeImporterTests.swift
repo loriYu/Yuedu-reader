@@ -57,12 +57,12 @@ struct ReedenThemeImporterTests {
     func mapsTabs() {
         #expect(ReedenThemeImporter.tabIdentifier(for: "bookshelf") == "bookshelf")
         #expect(ReedenThemeImporter.tabIdentifier(for: "home") == "explore")
-        #expect(ReedenThemeImporter.tabIdentifier(for: "feature") == "rss")
+        #expect(ReedenThemeImporter.tabIdentifier(for: "feature") == "library")
         #expect(ReedenThemeImporter.tabIdentifier(for: "settings") == "settings")
-        #expect(ReedenThemeImporter.tabIdentifier(for: "notes") == nil)
+        #expect(ReedenThemeImporter.tabIdentifier(for: "notes") == "search")
         #expect(ReedenThemeImporter.tabIdentifier(for: "statistics") == nil)
         // Every mapped id is a real tab.
-        for tab in ["bookshelf", "home", "feature", "settings"] {
+        for tab in ["bookshelf", "home", "feature", "notes", "settings"] {
             let id = ReedenThemeImporter.tabIdentifier(for: tab)
             #expect(id.flatMap(RootTabItem.init(rawValue:)) != nil)
         }
@@ -287,9 +287,13 @@ struct ReedenThemeImporterTests {
         // 1.jpg before 2.jpg, by number.
         #expect(result.defaultCovers.compactMap { QiThemeImporter.pixelSize(of: $0.data)?.width } == [1, 2])
 
-        #expect(result.tabIcons.map(\.tabID) == ["explore"])
+        // A lone foreground colour fills all three levels with the same colour.
+        #expect(file.textPrimaryHex == 0x3F494B)
+        #expect(file.textSecondaryHex == 0x3F494B)
+        #expect(file.textTertiaryHex == 0x3F494B)
+
+        #expect(result.tabIcons.map(\.tabID) == ["explore", "search"])
         #expect(result.darkTabIcons.isEmpty)
-        #expect(result.notes.contains(String(format: localized("分頁圖示「%@」在本 App 沒有對應的分頁，已略過。"), "notes")))
         #expect(result.notes.contains(localized("選中狀態的分頁圖示未套用：本 App 的分頁圖示分淺色／深色，沒有選中態。")))
 
         #expect(result.readerBackground != nil)
