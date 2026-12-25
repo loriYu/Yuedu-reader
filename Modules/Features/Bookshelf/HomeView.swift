@@ -275,13 +275,19 @@ struct HomeView: View {
 
     private var hInset: CGFloat { sizeClass == .regular ? 32 : 20 }
     private var isCompactFiveColumnGrid: Bool { gs.bookshelfGridColumnCount >= 5 }
+    /// 卡片左右外边距上限（pt）：宽度比例拉到最窄(0.7)时的两侧留白。
+    private let cardSideInsetMax: CGFloat = 24
+    /// 由「卡片宽度比例」换算的左右外边距：比例 1.0 → 0（贴满最宽），0.7 → 24pt（最窄）。
+    /// 列表与网格两种模式共用同一口径，不依赖屏幕实测宽度。
+    private var cardSideInset: CGFloat {
+        let ratio = min(max(CGFloat(gs.bookshelfCardWidthRatio), 0.7), 1.0)
+        return cardSideInsetMax * (1 - ratio)
+    }
     private var gridHorizontalInset: CGFloat {
         if sizeClass == .regular { return 32 }
         if isCompactFiveColumnGrid { return DSSpacing.lg }
-        // 单列大卡片：按宽度比例把卡片在可用宽内居中，左右边距对称。
-        let w = max(gridGeometry.width, 1)
-        let ratio = CGFloat(gs.bookshelfCardWidthRatio)
-        return max(0, w * (1 - ratio) / 2)
+        // 单列大卡片：按宽度比例换算的对称左右边距。
+        return cardSideInset
     }
     private var gridColumnSpacing: CGFloat {
         isCompactFiveColumnGrid ? DSSpacing.sm : DSSpacing.md
@@ -1221,7 +1227,7 @@ struct HomeView: View {
                     }
                 }
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 5, leading: hInset, bottom: 5, trailing: hInset))
+                .listRowInsets(EdgeInsets(top: 5, leading: sizeClass == .regular ? hInset : cardSideInset, bottom: 5, trailing: sizeClass == .regular ? hInset : cardSideInset))
                 .listRowBackground(Color.clear)
                 .background {
                     // The first row of the page in view measures its scroll for the title's fade.

@@ -629,10 +629,10 @@ class GlobalSettings {
     /// 书架简介卡片摘要行数：0 = 全部显示（不截断），1...4 = 限定行数。
     nonisolated static let bookshelfIntroLineLimitRange: ClosedRange<Int> = 0...4
     static let defaultBookshelfIntroLineLimit: Int = 2
-    /// 单列大卡片下，卡片宽度占屏内可用宽的比例（0.7...1.0）。1.0 = 贴满可用宽；
-    /// 多列紧凑网格忽略本设置。卡片在可用宽内水平居中。
+    /// 卡片宽度比例（0.7...1.0）：1.0 = 两侧边距 0、贴满屏宽（最宽），0.7 = 两侧 24pt 留白（最窄）。
+    /// 列表与网格两种模式共用；多列紧凑网格忽略本设置。
     nonisolated static let bookshelfCardWidthRatioRange: ClosedRange<Double> = 0.7...1.0
-    static let defaultBookshelfCardWidthRatio: Double = 1.0
+    static let defaultBookshelfCardWidthRatio: Double = 0.92
     /// "默認" (classic) — the app's original look; also the fallback when a
     /// selected Pro theme becomes unavailable (entitlement lapse / deletion).
     nonisolated static let defaultAppearanceThemeID = AppearanceThemePreset.classicID
