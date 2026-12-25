@@ -291,19 +291,40 @@ private struct NineSlicedImage: View {
             guard let cg = image.cgImage, size.width > 0, size.height > 0 else { return }
             let sw = CGFloat(cg.width)
             let sh = CGFloat(cg.height)
-            guard sw > 0, sh > 0 else { return }
+            let scale = image.scale > 0 ? image.scale : 1
+            // UIKit 点尺寸；帽块目标按源图点尺寸固定，不随卡片宽/高比分摊，
+            // 否则四角与边带在卡片宽高比 ≠ 素材宽高比时会被压扁或拉高。
+            let iw = image.size.width > 0 ? image.size.width : sw / scale
+            let ih = image.size.height > 0 ? image.size.height : sh / scale
+            guard sw > 0, sh > 0, iw > 0, ih > 0 else { return }
 
             let band = max(layer.bandScale, 0.2)
-            // 源图帽块（像素）。
-            let sL = sw * layer.sliceLeft
-            let sR = sw * layer.sliceRight
-            let sT = sh * layer.sliceTop
-            let sB = sh * layer.sliceBottom
-            // 目标帽块带宽（占卡片尺寸的比例 × 边饰倍数），对侧帽块不相交。
-            let capW = min(size.width * layer.sliceLeft * band, size.width * AppearanceCardBackgroundLayer.maxSingle)
-            let capR = min(size.width * layer.sliceRight * band, size.width * AppearanceCardBackgroundLayer.maxSingle)
-            let capT = min(size.height * layer.sliceTop * band, size.height * AppearanceCardBackgroundLayer.maxSingle)
-            let capB = min(size.height * layer.sliceBottom * band, size.height * AppearanceCardBackgroundLayer.maxSingle)
+            // 源帽块点尺寸（占源图比例）。
+            let sL_i = iw * layer.sliceLeft
+            let sR_i = iw * layer.sliceRight
+            let sT_i = ih * layer.sliceTop
+            let sB_i = ih * layer.sliceBottom
+            // 目标帽块点尺寸 = 源帽块 × 边饰倍数；宽高比与源一致，不被双向拉伸。
+            var capW = sL_i * band
+            var capR = sR_i * band
+            var capT = sT_i * band
+            var capB = sB_i * band
+            // 不相交钳制：对侧帽块合计超出卡片边长时，按比例回缩，中心条带不被挤没。
+            let xSum = capW + capR
+            if xSum > size.width, xSum > 0 {
+                let k = size.width / xSum
+                capW *= k; capR *= k
+            }
+            let ySum = capT + capB
+            if ySum > size.height, ySum > 0 {
+                let k = size.height / ySum
+                capT *= k; capB *= k
+            }
+            // 源帽块像素（用于裁剪）。
+            let sL_px = sL_i * scale
+            let sR_px = sR_i * scale
+            let sT_px = sT_i * scale
+            let sB_px = sB_i * scale
 
             // 方向分区：
             // 全部 —— 四条线都切，标准 3×3；
@@ -315,17 +336,17 @@ private struct NineSlicedImage: View {
             let dstY: [CGFloat]
             switch layer.sliceDirection {
             case .all:
-                srcX = [0, sL, sw - sR, sw]
+                srcX = [0, sL_px, sw - sR_px, sw]
                 dstX = [0, capW, size.width - capR, size.width]
-                srcY = [0, sT, sh - sB, sh]
+                srcY = [0, sT_px, sh - sB_px, sh]
                 dstY = [0, capT, size.height - capB, size.height]
             case .horizontal:
                 srcX = [0, sw]
                 dstX = [0, size.width]
-                srcY = [0, sT, sh - sB, sh]
+                srcY = [0, sT_px, sh - sB_px, sh]
                 dstY = [0, capT, size.height - capB, size.height]
             case .vertical:
-                srcX = [0, sL, sw - sR, sw]
+                srcX = [0, sL_px, sw - sR_px, sw]
                 dstX = [0, capW, size.width - capR, size.width]
                 srcY = [0, sh]
                 dstY = [0, size.height]
