@@ -168,7 +168,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
         wv.navigationDelegate = coordinator
-        wv.uiDelegate = coordinator
+        wv.uiDelegate = coordinator.dialogDelegate
         AppLogger.info("⟐ AO3 委托挂载完成", context: [
             "uiDelegate": wv.uiDelegate.map { String(describing: type(of: $0)) } ?? "nil",
             "navigationDelegate": wv.navigationDelegate.map { String(describing: type(of: $0)) } ?? "nil"
@@ -221,7 +221,11 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        /// 独立的非 MainActor 弹框委托：WKUIDelegate 的 JS 弹窗回调由 WebKit 从非主
+        /// 隔离上下文派发，挂在 @MainActor 隔离类上会被隔离检查拦截（方法不回调），
+        /// 故 confirm/alert/createWebView 拆到下面这个普通委托对象承接。
+        let dialogDelegate = Ao3DialogUIDelegate()
         private weak var webView: WKWebView?
         /// 原生固定壁纸层：钉在 WebView 后方，整屏铺满，不随 body 内容截断或跟随滚动。
         weak var bgImageView: UIImageView?
@@ -307,70 +311,6 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             })();
             """
             wv.evaluateJavaScript(js)
-        }
-
-        // MARK: WKUIDelegate
-
-        /// 拦截 target=_blank，避免在 WKWebView 里开新窗口。
-        func webView(_ webView: WKWebView,
-                     createWebViewWith configuration: WKWebViewConfiguration,
-                     for navigationAction: WKNavigationAction,
-                     windowFeatures: WKWindowFeatures) -> WKWebView? {
-            return nil
-        }
-
-        /// 前端 JS `confirm()`：弹原生确认框，按用户选择回传真实结果。未接管时 WebKit 默认
-        /// 拒绝，「使用皮肤 / 覆盖同名 / 删除」等确认会被否、不写入。
-        func webView(_ webView: WKWebView,
-                     runJavaScriptConfirmPanelWithMessage message: String,
-                     initiatedByFrame frame: WKFrameInfo,
-                     completionHandler: @escaping (Bool) -> Void) {
-            AppLogger.info("⟐ AO3 原生 confirm 委托已回调", context: ["message": String(message.prefix(40))])
-            presentConfirm(title: "确认", message: message.isEmpty ? "确认执行此操作？" : message,
-                           completion: completionHandler)
-        }
-
-        /// 前端 JS `alert()`：否则消息会被静默丢弃。
-        func webView(_ webView: WKWebView,
-                     runJavaScriptAlertPanelWithMessage message: String,
-                     initiatedByFrame frame: WKFrameInfo,
-                     completionHandler: @escaping () -> Void) {
-            DispatchQueue.main.async {
-                guard let host = self.topmostViewController() else {
-                    AppLogger.error("⟐ AO3 原生 alert 取不到顶层弹窗容器", error: nil)
-                    completionHandler(); return
-                }
-                let alert = UIAlertController(title: "提示", message: message.isEmpty ? "" : message, preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in completionHandler() })
-                host.present(alert, animated: true)
-            }
-        }
-
-        private func topmostViewController() -> UIViewController? {
-            guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return nil }
-            var top = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
-                ?? scene.windows.first?.rootViewController
-            while let presented = top?.presentedViewController { top = presented }
-            return top
-        }
-
-        private func presentConfirm(title: String, message: String,
-                                    completion: @escaping (Bool) -> Void) {
-            DispatchQueue.main.async {
-                guard let host = self.topmostViewController() else {
-                    AppLogger.error("⟐ AO3 原生 confirm 取不到顶层弹窗容器，按取消返回", error: nil)
-                    completion(false); return
-                }
-                AppLogger.info("⟐ AO3 原生 confirm 容器就绪，弹出确认框", context: ["vc": String(describing: type(of: host))])
-                let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
-                    AppLogger.info("⟐ AO3 原生 confirm 用户选择=取消"); completion(false)
-                })
-                alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in
-                    AppLogger.info("⟐ AO3 原生 confirm 用户选择=确定"); completion(true)
-                })
-                host.present(alert, animated: true)
-            }
         }
 
         // MARK: WKNavigationDelegate
@@ -510,6 +450,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                     ]
                     return [
                         "id": book.id.uuidString,
+                        "added": book.addedDate.timeIntervalSince1970 * 1000,
                         "versions": [version],
                         "status": status,
                         "favorite": m?.fav ?? false,
@@ -751,5 +692,85 @@ private extension UIColor {
         let clamp: (CGFloat) -> CGFloat = { min(max($0, 0), 1) }
         return String(format: "rgba(%.0f,%.0f,%.0f,%.2f)",
                       clamp(r) * 255, clamp(g) * 255, clamp(b) * 255, clamp(a) * alpha)
+    }
+}
+
+/// 独立的非 MainActor `WKUIDelegate`：承接前端 JS `confirm()` / `alert()` / 弹窗创建。
+///
+/// 不能挂在 `@MainActor` 的 Coordinator 上：Swift 6 严格并发下，WebKit 从非主隔离上下文
+/// 派发的弹窗委托会被隔离检查拦截，方法完全不回调（表现为皮肤「使用 / 删除」点了没反应）。
+/// 本对象不访问 BookStore，纯 UI 弹框；`uiDelegate` 是弱引用，由 Coordinator 强持有。
+final class Ao3DialogUIDelegate: NSObject, WKUIDelegate {
+
+    /// `window.open` / `target="_blank"`：不在第二个 WebView 打开，拦截返回 nil。
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        return nil
+    }
+
+    /// 前端 JS `confirm()`：弹原生确认框，按用户选择回传真实结果。未接管时 WebKit 默认
+    /// 拒绝，「使用皮肤 / 覆盖同名 / 删除」等确认会被否、不写入。
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor (Bool) -> Void
+    ) {
+        AppLogger.info("⟐ AO3 原生 confirm 委托已回调", context: ["message": String(message.prefix(40))])
+        guard let presenter = Self.presenter(for: webView) else {
+            AppLogger.error("⟐ AO3 原生 confirm 取不到顶层弹窗容器，按取消返回", error: nil)
+            completionHandler(false)
+            return
+        }
+        AppLogger.info("⟐ AO3 原生 confirm 容器就绪，弹出确认框",
+                       context: ["vc": String(describing: type(of: presenter))])
+        let alert = UIAlertController(
+            title: "确认",
+            message: message.isEmpty ? "确认执行此操作？" : message,
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
+            AppLogger.info("⟐ AO3 原生 confirm 用户选择=取消"); completionHandler(false)
+        })
+        alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in
+            AppLogger.info("⟐ AO3 原生 confirm 用户选择=确定"); completionHandler(true)
+        })
+        presenter.present(alert, animated: true)
+    }
+
+    /// 前端 JS `alert()`：否则消息会被静默丢弃。
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor () -> Void
+    ) {
+        guard let presenter = Self.presenter(for: webView) else {
+            AppLogger.error("⟐ AO3 原生 alert 取不到顶层弹窗容器", error: nil)
+            completionHandler()
+            return
+        }
+        let alert = UIAlertController(
+            title: "提示", message: message.isEmpty ? "" : message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in completionHandler() })
+        presenter.present(alert, animated: true)
+    }
+
+    /// 沿响应链找到承载 WebView 的最近 ViewController，再上浮到其最顶层 presented 页，
+    /// 不依赖宿主具体页面结构。
+    private static func presenter(for webView: WKWebView) -> UIViewController? {
+        var responder: UIResponder? = webView
+        while let current = responder {
+            if let controller = current as? UIViewController {
+                var top = controller
+                while let presented = top.presentedViewController { top = presented }
+                return top
+            }
+            responder = current.next
+        }
+        return nil
     }
 }

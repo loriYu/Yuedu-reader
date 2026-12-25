@@ -268,7 +268,8 @@ private struct AppearanceCardArtwork: View {
     private func imageView(_ image: UIImage) -> some View {
         switch layer.mode {
         case .stretch:
-            Image(uiImage: image).resizable()
+            // 保持源图宽高比铺满、超出裁剪；不再整幅 resizable 拉满，避免矮卡片把背景纵向压扁。
+            Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
         case .nineSlice:
             // 标准九宫自绘：四角/四边帽块固定不压扁，中心条带按方向拉伸；
             // 帽块显示带宽跟随切片分数 × 边饰倍数（bandScale）。
@@ -285,7 +286,8 @@ private struct NineSlicedImage: View {
     let layer: AppearanceCardBackgroundLayer
 
     var body: some View {
-        Canvas { ctx, size in
+        GeometryReader { geo in
+            Canvas { ctx, size in
             guard let cg = image.cgImage, size.width > 0, size.height > 0 else { return }
             let sw = CGFloat(cg.width)
             let sh = CGFloat(cg.height)
@@ -372,6 +374,15 @@ private struct NineSlicedImage: View {
                     )
                     ctx.draw(pieceImage, in: dst)
                 }
+            }
+            }
+            .onAppear {
+                AppLogger.info("⟐ 九宫卡片目标尺寸", context: [
+                    "targetW": String(format: "%.0f", geo.size.width),
+                    "targetH": String(format: "%.0f", geo.size.height),
+                    "direction": layer.sliceDirection.rawValue,
+                    "bandScale": layer.bandScale
+                ])
             }
         }
     }
