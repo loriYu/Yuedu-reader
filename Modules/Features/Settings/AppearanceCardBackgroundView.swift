@@ -13,8 +13,9 @@ struct AppearanceCardBackgroundView: View {
     @State private var showSliceEditor = false
 
     /// The layer in force for the on-screen appearance (light/dark shared in base).
+    /// Edits write back to the selected theme's own card background.
     private var layer: AppearanceCardBackgroundLayer {
-        settings.customCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
+        settings.appearanceCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
             ?? AppearanceCardBackgroundLayer()
     }
 
@@ -263,13 +264,13 @@ struct AppearanceCardBackgroundView: View {
     // MARK: - Layer bindings
 
     private func updateLayer(_ mutate: (inout AppearanceCardBackgroundLayer) -> Void) {
-        var card = settings.customCardBackground ?? AppearanceCardBackground()
+        var card = settings.appearanceCardBackground ?? AppearanceCardBackground()
         var light = card.light
         var dark = card.dark
         mutate(&light)
         mutate(&dark)
         card = AppearanceCardBackground(isEnabled: true, light: light, dark: dark)
-        settings.customCardBackground = card.isEmpty ? nil : card
+        settings.appearanceCardBackground = card.isEmpty ? nil : card
     }
 
     private var imageOpacityBinding: Binding<Double> {

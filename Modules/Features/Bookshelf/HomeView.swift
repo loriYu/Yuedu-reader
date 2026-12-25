@@ -1990,7 +1990,7 @@ struct BookRow: View {
     }
 
     private var cardLayer: AppearanceCardBackgroundLayer? {
-        settings.customCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
+        settings.appearanceCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
     }
     private var cardPadTop: Double { cardLayer?.padTop ?? settings.bookshelfCardVerticalPadding }
     private var cardPadBottom: Double { cardLayer?.padBottom ?? settings.bookshelfCardVerticalPadding }
@@ -2541,7 +2541,7 @@ private struct BookshelfFolderRow: View {
     }
 
     private var folderLayer: AppearanceCardBackgroundLayer? {
-        settings.customCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
+        settings.appearanceCardBackground?.layer(for: colorScheme == .dark ? .dark : .light)
     }
     private var folderPadTop: Double { folderLayer?.padTop ?? settings.bookshelfCardVerticalPadding }
     private var folderPadBottom: Double { folderLayer?.padBottom ?? settings.bookshelfCardVerticalPadding }

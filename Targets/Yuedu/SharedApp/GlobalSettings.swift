@@ -1558,8 +1558,9 @@ class GlobalSettings {
             UserDefaults.standard.set(data, forKey: Self.appearanceCardBackgroundKey)
         }
     }
-    /// User-authored card artwork that overrides the theme's own cardBackground.
-    /// Kept off the theme extras, so a theme switch never clears it.
+    /// Legacy per-user overlay, retained only to migrate any pre-existing value onto
+    /// the selected theme's own card background on first launch after upgrade. Not
+    /// read by any surface and never written again.
     var customCardBackground: AppearanceCardBackground? {
         didSet {
             guard let customCardBackground,
@@ -2834,6 +2835,14 @@ class GlobalSettings {
         customCardBackground = UserDefaults.standard
             .data(forKey: Self.customCardBackgroundKey)
             .flatMap { try? JSONDecoder().decode(AppearanceCardBackground.self, from: $0) }
+        // One-time migration: the former per-user overlay now lives on the selected
+        // theme's own card background. Move it across when the theme layer is empty,
+        // then drop the legacy overlay key so old artwork is not lost on upgrade.
+        if appearanceCardBackground == nil, let legacy = customCardBackground, !legacy.isEmpty {
+            appearanceCardBackground = legacy
+            customCardBackground = nil
+            UserDefaults.standard.removeObject(forKey: Self.customCardBackgroundKey)
+        }
         bookshelfCardCornerRadius = Self.clampedBookshelfCardCornerRadius(
             (UserDefaults.standard.object(forKey: Self.bookshelfCardCornerRadiusKey) as? Double)
             ?? Self.defaultBookshelfCardCornerRadius
@@ -3913,7 +3922,7 @@ class GlobalSettings {
         replacePageBackgroundImage(fileName: nil, scope: scope, colorScheme: colorScheme)
     }
 
-    // MARK: - Custom card background
+    // MARK: - Card background
 
     @discardableResult
     func importCustomCardBackgroundImage(from url: URL) throws -> String {
@@ -3921,38 +3930,38 @@ class GlobalSettings {
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
         let fileName = try AppearanceCardBackgroundImageStore.shared.importImage(data: data)
-        replaceCustomCardBackgroundImage(fileName: fileName)
+        replaceAppearanceCardBackgroundImage(fileName: fileName)
         return fileName
     }
 
     @discardableResult
     func importCustomCardBackgroundImage(data: Data) throws -> String {
         let fileName = try AppearanceCardBackgroundImageStore.shared.importImage(data: data)
-        replaceCustomCardBackgroundImage(fileName: fileName)
+        replaceAppearanceCardBackgroundImage(fileName: fileName)
         AppLogger.info("⟐ 卡片背景已导入", context: [
             "fileName": fileName,
             "bytes": data.count,
-            "kept": customCardBackground != nil
+            "kept": appearanceCardBackground != nil
         ])
         return fileName
     }
 
     func clearCustomCardBackgroundImage() {
-        replaceCustomCardBackgroundImage(fileName: nil)
+        replaceAppearanceCardBackgroundImage(fileName: nil)
     }
 
     /// Base version keeps one artwork and one fill/border pair for both appearances.
     /// The light and dark layers are written together; a layer that ends up empty
-    /// drops the whole custom background back to the theme's plain surface.
-    private func replaceCustomCardBackgroundImage(fileName: String?) {
-        var card = customCardBackground ?? AppearanceCardBackground()
+    /// drops the card background back to the theme's plain surface.
+    private func replaceAppearanceCardBackgroundImage(fileName: String?) {
+        var card = appearanceCardBackground ?? AppearanceCardBackground()
         var light = card.light
         var dark = card.dark
         let oldNames = [light.imageFileName, dark.imageFileName].compactMap { $0 }
         light.imageFileName = fileName
         dark.imageFileName = fileName
         card = AppearanceCardBackground(isEnabled: true, light: light, dark: dark)
-        customCardBackground = card.isEmpty ? nil : card
+        appearanceCardBackground = card.isEmpty ? nil : card
         // Reclaim imported pictures the cleared layer no longer claims and no theme
         // extras references; otherwise every removed background left its file behind.
         for name in oldNames where !isCardBackgroundFileReferenced(name) {

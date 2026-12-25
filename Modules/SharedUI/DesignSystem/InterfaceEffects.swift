@@ -122,15 +122,13 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     }
 
     /// The active theme's card artwork for this appearance, or nil for the plain fill.
-    /// A user-authored `customCardBackground` overrides the theme's own artwork.
-    /// Only bookshelf surfaces (`paintsCardArtwork == true`) read it; other surfaces
-    /// never show the imported picture, and the theme's own artwork is no longer a
-    /// fallback once the custom one is cleared.
+    /// Card background follows the selected theme; there is no separate per-user
+    /// overlay layer.
     private var cardLayer: AppearanceCardBackgroundLayer? {
         guard paintsCardArtwork else { return nil }
-        guard let background = settings.customCardBackground, !background.isEmpty else {
-            if settings.customCardBackground != nil {
-                AppLogger.info("⟐ 卡片表面取值: custom 存在但整体为空")
+        guard let background = settings.appearanceCardBackground, !background.isEmpty else {
+            if settings.appearanceCardBackground != nil {
+                AppLogger.info("⟐ 卡片表面取值: 主题背景存在但整体为空")
             }
             return nil
         }
