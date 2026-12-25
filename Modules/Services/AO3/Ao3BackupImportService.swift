@@ -81,23 +81,42 @@ final class Ao3BackupImportService {
     }
 
     /// 备份条目 → AO3 sidecar 元数据（含私人标记）；溯源/标签/标记逐字段透传。
+    ///
+    /// 备份条目字段可能为空（旧包导出时下载解析就没填上，元信息只留在原始 HTML 头部）。
+    /// 若备份带原始 HTML，重跑一遍作品页解析，给空字段兜底，规则对齐旧仓下载时的
+    /// `parseMeta(html:)`；私人标记（fav/loved/reread/...）始终取备份，不被解析覆盖。
     private static func metadata(work: Ao3BackupWork) -> Ao3Metadata {
-        Ao3Metadata(
-            sourceMirror: work.sourceMirror,
-            sourceURL: work.sourceURL,
-            wordCount: work.wordCount,
-            chapterCount: work.chapterCount,
-            fandoms: work.fandoms,
-            relationships: work.relationships,
-            characters: work.characters,
-            generalTags: work.generalTags,
-            rating: work.rating,
-            warnings: work.warnings,
-            category: work.category,
-            language: work.language,
-            summary: work.summary,
-            series: work.series,
-            status: work.status,
+        let fallback: Ao3Metadata? = {
+            guard let html = work.html, !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return Ao3MetaParser.parse(html: html, sourceURL: work.sourceURL).meta
+        }()
+
+        let pickString = { (backup: String?, parsed: String?) -> String? in
+            if let v = backup?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return backup }
+            return parsed
+        }
+        let pickArray = { (backup: [String]?, parsed: [String]?) -> [String]? in
+            if let v = backup, !v.isEmpty { return v }
+            return parsed
+        }
+        let pickNumber = { (backup: Int?, parsed: Int?) -> Int? in backup ?? parsed }
+
+        return Ao3Metadata(
+            sourceMirror: pickString(work.sourceMirror, fallback?.sourceMirror),
+            sourceURL: pickString(work.sourceURL, fallback?.sourceURL),
+            wordCount: pickNumber(work.wordCount, fallback?.wordCount),
+            chapterCount: pickNumber(work.chapterCount, fallback?.chapterCount),
+            fandoms: pickArray(work.fandoms, fallback?.fandoms),
+            relationships: pickArray(work.relationships, fallback?.relationships),
+            characters: pickArray(work.characters, fallback?.characters),
+            generalTags: pickArray(work.generalTags, fallback?.generalTags),
+            rating: pickString(work.rating, fallback?.rating),
+            warnings: pickArray(work.warnings, fallback?.warnings),
+            category: pickArray(work.category, fallback?.category),
+            language: pickString(work.language, fallback?.language),
+            summary: pickString(work.summary, fallback?.summary),
+            series: pickString(work.series, fallback?.series),
+            status: pickString(work.status, fallback?.status),
             fav: work.fav,
             loved: work.loved,
             reread: work.reread,
