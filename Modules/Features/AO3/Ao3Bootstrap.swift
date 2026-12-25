@@ -14,10 +14,10 @@ enum Ao3Bootstrap {
     /// 打底 CSS：透明底、输入框 16px、底部预留胶囊间距、深色底、挂起态压动画。
     private static let baseCSS = """
     .fa-progress{margin:8px 0 2px}
-    .fa-progress-row{font-size:12px;color:var(--muted,#77776f);margin-bottom:3px}
+    .fa-progress-row{font-size:12px;color:var(--muted,#77776f);margin-bottom:3px;text-align:center}
     .fa-progress-track{height:5px;border-radius:3px;background:var(--line,#e9e4da);overflow:hidden}
     .fa-progress-fill{height:5px;border-radius:3px;background:var(--accent,#657b70)}
-    .fa-meta{font-size:12px;color:var(--muted,#77776f);margin:2px 0 4px}
+    .fa-meta{font-size:12px;color:var(--muted,#77776f);margin:2px 0 4px;text-align:center}
     .fa-del{color:#b3403a;border:0;background:none;font-size:13px;padding:4px 8px;cursor:pointer}
     .fa-deliver{color:#3f6f5f;border:0;background:none;font-size:13px;padding:4px 8px;cursor:pointer}
     .workfooter [data-read-native]{background:transparent;color:var(--accent,#657b70);border:0;font-size:13px;padding:4px 8px;cursor:pointer}

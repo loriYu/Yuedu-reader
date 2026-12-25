@@ -639,6 +639,10 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 let text = body["message"] as? String ?? "（无诊断内容）"
                 AppLogger.info("⟐ AO3 fa 诊断", context: ["message": text])
 
+            case "dbReady":
+                // 前端本地库读取完成、state 落定后再补一次注入，避免启动期注入被 readDB 覆盖。
+                refreshWorks()
+
             case "bulkMerge", "bgImage", "theme", "faBackup", "faRestore":
                 // 旧独立 App 链路，本轮占位不处理。
                 break
