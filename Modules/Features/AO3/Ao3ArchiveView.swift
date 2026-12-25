@@ -262,6 +262,14 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.injectWorks() }
         }
 
+        /// 前端本地库读完覆盖 state.works 后兜底强制重注入：重置签名绕过去重，
+        /// 把原生正本刷回，避免 IndexedDB 旧记录把刚入库的新书冲掉。
+        func forceRefreshWorks() {
+            lastInjectionSignature = ""
+            AppLogger.info("⟐ AO3 dbReady 强制重注入", context: ["books": store.books.count])
+            DispatchQueue.main.async { [weak self] in self?.injectWorks() }
+        }
+
         /// 切走书库 / 退后台：暂停前端定时器与 CSS 动画，压住离屏发热。
         func suspendFrontend() {
             webView?.evaluateJavaScript("globalThis.__faSuspend && globalThis.__faSuspend()")
@@ -640,8 +648,8 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                 AppLogger.info("⟐ AO3 fa 诊断", context: ["message": text])
 
             case "dbReady":
-                // 前端本地库读取完成、state 落定后再补一次注入，避免启动期注入被 readDB 覆盖。
-                refreshWorks()
+                // 前端本地库读完覆盖 state 后兜底强制重注入：绕过签名去重，把原生正本刷回。
+                forceRefreshWorks()
 
             case "bulkMerge", "bgImage", "theme", "faBackup", "faRestore":
                 // 旧独立 App 链路，本轮占位不处理。
