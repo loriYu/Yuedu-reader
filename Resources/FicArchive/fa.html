@@ -357,6 +357,7 @@ body .work.a68-skin-target[data-a69-layout] .workhead h3,body .work.a68-skin-tar
 body .work.a68-skin-target[data-a69-layout] .workhead .a69-author{justify-content:var(--a69-justify-author)!important;text-align:var(--a69-align-author)!important;flex-wrap:wrap}
 body .work.a68-skin-target[data-a69-layout] .workhead .fandoms{justify-content:var(--a69-justify-fandom)!important;text-align:var(--a69-align-fandom)!important}
 body .work.a68-skin-target[data-a69-layout] .length-strip{justify-content:var(--a69-justify-length)!important;text-align:var(--a69-align-length)!important}
+body .work.a68-skin-target[data-a69-layout] .a69-status{justify-content:center!important;text-align:center}
 body .work.a68-skin-target[data-a69-layout] .relationship,body .work.a68-skin-target[data-a69-layout] .relationship button{text-align:var(--a69-align-cp)!important;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 body .work.a68-skin-target[data-a69-layout] .summary{text-align:var(--a69-align-summary)!important}
 body .work.a68-skin-target[data-a69-layout] .work-tags>.tag-group{margin:var(--a69-layout-gap) 0!important}
@@ -14682,6 +14683,9 @@ const FicSkinAssets=(()=>{
  globalThis.ficA73NormalizeSkin=skin;
  // 内置皮肤种子：原生侧把 bundle 内皮肤对象传入，按名称幂等写入个人皮肤列表并持久化；已存在同名则不覆盖用户改动。
  globalThis.ficA68SeedBuiltinSkin=async function(raw){
+  // 原生 didFinish 早于前端 boot 打开 IndexedDB 时，storageMode 仍为 connecting，
+  // 直接写会被只读守卫拒绝；此时挂入待回放队列，等 boot 完成 readDB、切到 local 后再写入。
+  if(storageMode==='connecting'||storageMode==='offline'){(window.__faPendingSeeds=window.__faPendingSeeds||[]).push(raw);return;}
   const norm=skin(raw);
   await localStateEdit(next=>{
    const old=Array.isArray(next.settings.a68Skins)?next.settings.a68Skins:[];
