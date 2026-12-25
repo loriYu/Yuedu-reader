@@ -2832,7 +2832,7 @@ class GlobalSettings {
         let storedAppearanceCard = UserDefaults.standard
             .data(forKey: Self.appearanceCardBackgroundKey)
             .flatMap { try? JSONDecoder().decode(AppearanceCardBackground.self, from: $0) }
-        var storedLegacyCard = UserDefaults.standard
+        let storedLegacyCard = UserDefaults.standard
             .data(forKey: Self.customCardBackgroundKey)
             .flatMap { try? JSONDecoder().decode(AppearanceCardBackground.self, from: $0) }
         // One-time migration: the former per-user overlay now lives on the selected

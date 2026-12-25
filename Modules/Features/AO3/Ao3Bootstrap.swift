@@ -28,7 +28,7 @@ enum Ao3Bootstrap {
     body.dark{background:#202421 !important;color:#e8e8df !important}
     body.dark .shell,body.dark main,body.dark #view{background:#202421 !important}
     body.dark .side,body.dark header.top{background:#292e2a !important}
-    body.dark .work{background:#292e2a !important}
+    body.dark .work{background:color-mix(in srgb,var(--paper) 70%,transparent)!important}
     body.dark input,body.dark select,body.dark textarea{background:#202421 !important;color:#e8e8df !important}
     input,select,textarea{font-size:16px !important}
     .fic-wallpaper,.fic-wallpaper-layer,.fic-wallpaper-fill{display:none !important}

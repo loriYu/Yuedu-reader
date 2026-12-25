@@ -313,6 +313,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                      runJavaScriptConfirmPanelWithMessage message: String,
                      initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping (Bool) -> Void) {
+            AppLogger.info("⟐ AO3 原生 confirm 委托已回调", context: ["message": String(message.prefix(40))])
             presentConfirm(title: "确认", message: message.isEmpty ? "确认执行此操作？" : message,
                            completion: completionHandler)
         }
@@ -323,7 +324,10 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                      initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping () -> Void) {
             DispatchQueue.main.async {
-                guard let host = self.topmostViewController() else { completionHandler(); return }
+                guard let host = self.topmostViewController() else {
+                    AppLogger.error("⟐ AO3 原生 alert 取不到顶层弹窗容器", error: nil)
+                    completionHandler(); return
+                }
                 let alert = UIAlertController(title: "提示", message: message.isEmpty ? "" : message, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in completionHandler() })
                 host.present(alert, animated: true)
@@ -341,10 +345,18 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         private func presentConfirm(title: String, message: String,
                                     completion: @escaping (Bool) -> Void) {
             DispatchQueue.main.async {
-                guard let host = self.topmostViewController() else { completion(false); return }
+                guard let host = self.topmostViewController() else {
+                    AppLogger.error("⟐ AO3 原生 confirm 取不到顶层弹窗容器，按取消返回", error: nil)
+                    completion(false); return
+                }
+                AppLogger.info("⟐ AO3 原生 confirm 容器就绪，弹出确认框", context: ["vc": String(describing: type(of: host))])
                 let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completion(false) })
-                alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in completion(true) })
+                alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
+                    AppLogger.info("⟐ AO3 原生 confirm 用户选择=取消"); completion(false)
+                })
+                alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in
+                    AppLogger.info("⟐ AO3 原生 confirm 用户选择=确定"); completion(true)
+                })
                 host.present(alert, animated: true)
             }
         }
