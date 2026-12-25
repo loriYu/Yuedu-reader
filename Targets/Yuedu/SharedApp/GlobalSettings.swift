@@ -2829,19 +2829,24 @@ class GlobalSettings {
         customAppearanceThemes = Self.loadCustomAppearanceThemes()
         appearanceBuiltInThemeColors = Self.loadAppearanceBuiltInThemeColors()
         appearancePageBackgrounds = Self.loadPageBackgrounds()
-        appearanceCardBackground = UserDefaults.standard
+        let storedAppearanceCard = UserDefaults.standard
             .data(forKey: Self.appearanceCardBackgroundKey)
             .flatMap { try? JSONDecoder().decode(AppearanceCardBackground.self, from: $0) }
-        customCardBackground = UserDefaults.standard
+        var storedLegacyCard = UserDefaults.standard
             .data(forKey: Self.customCardBackgroundKey)
             .flatMap { try? JSONDecoder().decode(AppearanceCardBackground.self, from: $0) }
         // One-time migration: the former per-user overlay now lives on the selected
         // theme's own card background. Move it across when the theme layer is empty,
         // then drop the legacy overlay key so old artwork is not lost on upgrade.
-        if appearanceCardBackground == nil, let legacy = customCardBackground, !legacy.isEmpty {
+        // Reads must go through locals: in the initializer self is not fully
+        // initialized yet, so touching the stored properties' getters would fault.
+        if storedAppearanceCard == nil, let legacy = storedLegacyCard, !legacy.isEmpty {
             appearanceCardBackground = legacy
             customCardBackground = nil
             UserDefaults.standard.removeObject(forKey: Self.customCardBackgroundKey)
+        } else {
+            appearanceCardBackground = storedAppearanceCard
+            customCardBackground = storedLegacyCard
         }
         bookshelfCardCornerRadius = Self.clampedBookshelfCardCornerRadius(
             (UserDefaults.standard.object(forKey: Self.bookshelfCardCornerRadiusKey) as? Double)
