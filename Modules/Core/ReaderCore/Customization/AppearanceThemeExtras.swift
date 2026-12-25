@@ -104,17 +104,24 @@ struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
 
     /// Clamps a pair of opposing cap fractions into `0..<1` combined.
     private static func balanced(_ a: Double, _ b: Double) -> (Double, Double) {
-        let first = min(max(a.isFinite ? a : 0, 0), 0.49)
-        let second = min(max(b.isFinite ? b : 0, 0), 0.49)
+        // 单边帽块最多 0.6，保证能把线推到山水/花纹边缘；对侧合计仍留 10% 中心带，
+        // 避免中心被压成一条、边框花纹随卡片一起变形。
+        let first = min(max(a.isFinite ? a : 0, 0), Self.maxSingle)
+        let second = min(max(b.isFinite ? b : 0, 0), Self.maxSingle)
         // 对侧帽块合计至少留 10% 给可拉伸中心条带；否则卡片增高/变宽时
         // 中心被压成一条，边框花纹随卡片一起变形。超限时按比例压缩两侧。
-        let maxSum = 0.9
+        let maxSum = 1 - Self.minCenter
         if first + second > maxSum {
             let scale = maxSum / (first + second)
             return (first * scale, second * scale)
         }
         return (first, second)
     }
+
+    /// 单边帽块分数上限（占原图尺寸比例）。
+    static let maxSingle = 0.6
+    /// 对侧帽块合计之外，至少留给中心可拉伸条带的比例。
+    static let minCenter = 0.1
 
     /// Card content inset in pt, same range as the global card padding.
     private static func clampPad(_ value: Double) -> Double {

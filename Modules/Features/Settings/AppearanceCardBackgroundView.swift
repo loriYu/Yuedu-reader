@@ -434,8 +434,8 @@ private struct SliceEditorSheet: View {
     private var copy: AppearanceCardBackgroundLayer {
         var copy = layer
         // 拖拽绿线/圆点可绕过滑块范围直接写 slices，写回前按模型口径兜底钳制：
-        // 帽块分数超过 0.49 会让对侧中心条带归零，整图被压成一团、边框花纹消失。
-        let cap: (Double) -> Double = { min(max($0.isFinite ? $0 : 0, 0), 0.49) }
+        // 单边帽块上限 0.6，对侧合计留 10% 中心带，整图才不会被压成一团。
+        let cap: (Double) -> Double = { min(max($0.isFinite ? $0 : 0, 0), AppearanceCardBackgroundLayer.maxSingle) }
         copy.sliceTop = cap(slices.top)
         copy.sliceBottom = cap(slices.bottom)
         copy.sliceLeft = cap(slices.left)
@@ -533,22 +533,22 @@ private struct SliceEditorSheet: View {
                     SettingsSliderRow(
                         title: "上切線", systemImage: "line.horizontal",
                         valueText: percent(slices.top), value: sliceBinding(\.top),
-                        range: 0...0.49, step: 0.01
+                        range: 0...AppearanceCardBackgroundLayer.maxSingle, step: 0.01
                     )
                     SettingsSliderRow(
                         title: "下切線", systemImage: "line.horizontal",
                         valueText: percent(slices.bottom), value: sliceBinding(\.bottom),
-                        range: 0...0.49, step: 0.01
+                        range: 0...AppearanceCardBackgroundLayer.maxSingle, step: 0.01
                     )
                     SettingsSliderRow(
                         title: "左切線", systemImage: "line.vertical",
                         valueText: percent(slices.left), value: sliceBinding(\.left),
-                        range: 0...0.49, step: 0.01
+                        range: 0...AppearanceCardBackgroundLayer.maxSingle, step: 0.01
                     )
                     SettingsSliderRow(
                         title: "右切線", systemImage: "line.vertical",
                         valueText: percent(slices.right), value: sliceBinding(\.right),
-                        range: 0...0.49, step: 0.01
+                        range: 0...AppearanceCardBackgroundLayer.maxSingle, step: 0.01
                     )
                 } footer: {
                     Text("綠線圍出的範圍會被拉長，線外四角與四邊原樣保留；放在沒有圖案的空白處，花紋才不會變形。")

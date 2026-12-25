@@ -300,18 +300,39 @@ private struct NineSlicedImage: View {
             let sT = sh * layer.sliceTop
             let sB = sh * layer.sliceBottom
             // 目标帽块带宽（占卡片尺寸的比例 × 边饰倍数），对侧帽块不相交。
-            let dL = min(size.width * layer.sliceLeft * band, size.width * 0.5)
-            let dR = min(size.width * layer.sliceRight * band, size.width * 0.5)
-            let dT = min(size.height * layer.sliceTop * band, size.height * 0.5)
-            let dB = min(size.height * layer.sliceBottom * band, size.height * 0.5)
+            let capW = min(size.width * layer.sliceLeft * band, size.width * AppearanceCardBackgroundLayer.maxSingle)
+            let capR = min(size.width * layer.sliceRight * band, size.width * AppearanceCardBackgroundLayer.maxSingle)
+            let capT = min(size.height * layer.sliceTop * band, size.height * AppearanceCardBackgroundLayer.maxSingle)
+            let capB = min(size.height * layer.sliceBottom * band, size.height * AppearanceCardBackgroundLayer.maxSingle)
 
-            let srcX: [CGFloat] = [0, sL, sw - sR, sw]
-            let srcY: [CGFloat] = [0, sT, sh - sB, sh]
-            let dstX: [CGFloat] = [0, dL, size.width - dR, size.width]
-            let dstY: [CGFloat] = [0, dT, size.height - dB, size.height]
+            // 方向分区：
+            // 全部 —— 四条线都切，标准 3×3；
+            // 水平 —— 只用上/下横线切三行，整幅一列横向拉宽，左右竖线不参与；
+            // 垂直 —— 只用左/右竖线切三列，整幅一行纵向拉高，上下横线不参与。
+            let srcX: [CGFloat]
+            let dstX: [CGFloat]
+            let srcY: [CGFloat]
+            let dstY: [CGFloat]
+            switch layer.sliceDirection {
+            case .all:
+                srcX = [0, sL, sw - sR, sw]
+                dstX = [0, capW, size.width - capR, size.width]
+                srcY = [0, sT, sh - sB, sh]
+                dstY = [0, capT, size.height - capB, size.height]
+            case .horizontal:
+                srcX = [0, sw]
+                dstX = [0, size.width]
+                srcY = [0, sT, sh - sB, sh]
+                dstY = [0, capT, size.height - capB, size.height]
+            case .vertical:
+                srcX = [0, sL, sw - sR, sw]
+                dstX = [0, capW, size.width - capR, size.width]
+                srcY = [0, sh]
+                dstY = [0, size.height]
+            }
 
-            for row in 0..<3 {
-                for col in 0..<3 {
+            for row in 0..<(srcY.count - 1) {
+                for col in 0..<(srcX.count - 1) {
                     let src = CGRect(
                         x: srcX[col], y: srcY[row],
                         width: srcX[col + 1] - srcX[col],

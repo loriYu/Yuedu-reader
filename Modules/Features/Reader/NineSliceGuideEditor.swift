@@ -121,7 +121,9 @@ enum NineSliceGuide: CaseIterable, Identifiable {
     case top, bottom, left, right
 
     /// The middle band never closes, so the edges always have something to stretch.
-    static let minimumCenter = 0.02
+    static let minimumCenter = 0.1
+    /// 单边帽块分数上限，与卡片背景模型口径一致。
+    static let maxSingle = 0.6
     /// What 九宮格 starts from when an image had no slices of its own.
     static let defaultSlices = ReaderStyleImageSlices(top: 0.3, right: 0.3, bottom: 0.3, left: 0.3)
 
@@ -158,8 +160,8 @@ enum NineSliceGuide: CaseIterable, Identifiable {
 
     func clamped(_ value: Double, partner: Double) -> Double {
         guard value.isFinite else { return 0 }
-        // 单边帽块与滑块/模型口径一致，钳到 0.49；对侧再至少留 minimumCenter 中心条带。
-        let upper = min(0.49, max(0, 1 - partner - Self.minimumCenter))
+        // 单边帽块与滑块/模型口径一致，钳到 maxSingle；对侧再至少留 minimumCenter 中心条带。
+        let upper = min(Self.maxSingle, max(0, 1 - partner - Self.minimumCenter))
         return min(max(value, 0), upper)
     }
 
