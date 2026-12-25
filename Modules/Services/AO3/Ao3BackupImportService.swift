@@ -82,13 +82,18 @@ final class Ao3BackupImportService {
 
     /// 备份条目 → AO3 sidecar 元数据（含私人标记）；溯源/标签/标记逐字段透传。
     ///
-    /// 备份条目字段可能为空（旧包导出时下载解析就没填上，元信息只留在原始 HTML 头部）。
-    /// 若备份带原始 HTML，重跑一遍作品页解析，给空字段兜底，规则对齐旧仓下载时的
-    /// `parseMeta(html:)`；私人标记（fav/loved/reread/...）始终取备份，不被解析覆盖。
+    /// 备份条目字段可能为空（旧包导出时下载解析就没填上，元信息只留在原始 HTML/TXT 头部）。
+    /// 若备份带原始 HTML，重跑一遍作品页解析；若只剩纯文本，跑纯文本头解析，给空字段兜底，
+    /// 规则对齐旧仓下载时的 `parseMeta(html:)` / `parseMeta(txt:)`；私人标记始终取备份，不被解析覆盖。
     private static func metadata(work: Ao3BackupWork) -> Ao3Metadata {
         let fallback: Ao3Metadata? = {
-            guard let html = work.html, !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            return Ao3MetaParser.parse(html: html, sourceURL: work.sourceURL).meta
+            if let html = work.html, !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return Ao3MetaParser.parse(html: html, sourceURL: work.sourceURL).meta
+            }
+            if let txt = work.txt, !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return Ao3MetaParser.parse(txt: txt, sourceURL: work.sourceURL).meta
+            }
+            return nil
         }()
 
         let pickString = { (backup: String?, parsed: String?) -> String? in
