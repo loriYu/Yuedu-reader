@@ -304,21 +304,23 @@ private struct NineSlicedImage: View {
             let sR_i = iw * layer.sliceRight
             let sT_i = ih * layer.sliceTop
             let sB_i = ih * layer.sliceBottom
-            // 目标帽块点尺寸 = 源帽块 × 边饰倍数；宽高比与源一致，不被双向拉伸。
-            var capW = sL_i * band
-            var capR = sR_i * band
-            var capT = sT_i * band
-            var capB = sB_i * band
-            // 不相交钳制：对侧帽块合计超出卡片边长时，按比例回缩，中心条带不被挤没。
+            // 基准缩放：按宽度把源图等比适配到卡片。四角帽块宽高共用同一个系数，
+            // 源宽高比被锁住，不会被横、纵两个方向分别压缩而把山水拉高压瘦。
+            let sx = size.width / iw
+            // 帽块目标尺寸 = 源帽块 × 基准系数 × 边饰倍数；宽高比与源一致。
+            var capW = sL_i * sx * band
+            var capR = sR_i * sx * band
+            var capT = sT_i * sx * band
+            var capB = sB_i * sx * band
+            // 不相交钳制：帽块合计超出卡片时，宽高用同一个回缩系数，保持帽块比例；
+            // 不再横、纵各自回缩，避免把固定帽块拉成另一个宽高比。
             let xSum = capW + capR
-            if xSum > size.width, xSum > 0 {
-                let k = size.width / xSum
-                capW *= k; capR *= k
-            }
             let ySum = capT + capB
-            if ySum > size.height, ySum > 0 {
-                let k = size.height / ySum
-                capT *= k; capB *= k
+            let kx = xSum > size.width ? size.width / xSum : 1
+            let ky = ySum > size.height ? size.height / ySum : 1
+            let k = min(kx, min(ky, 1))
+            if k < 1 {
+                capW *= k; capR *= k; capT *= k; capB *= k
             }
             // 源帽块像素（用于裁剪）。
             let sL_px = sL_i * scale
