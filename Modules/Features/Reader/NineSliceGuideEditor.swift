@@ -120,10 +120,11 @@ struct NineSliceGuideEditor: View {
 enum NineSliceGuide: CaseIterable, Identifiable {
     case top, bottom, left, right
 
-    /// The middle band never closes, so the edges always have something to stretch.
-    static let minimumCenter = 0.1
-    /// 单边帽块分数上限，与卡片背景模型口径一致。
-    static let maxSingle = 0.6
+    /// The middle band keeps a tiny 2% sliver so the edge slices always have
+    /// something to stretch; opposite caps can never close the center together.
+    static let minimumCenter = 0.02
+    /// 单边帽块分数上限，与卡片背景模型口径一致；1.0 表示可推到边缘。
+    static let maxSingle = 1.0
     /// What 九宮格 starts from when an image had no slices of its own.
     static let defaultSlices = ReaderStyleImageSlices(top: 0.3, right: 0.3, bottom: 0.3, left: 0.3)
 

@@ -434,7 +434,7 @@ private struct SliceEditorSheet: View {
     private var copy: AppearanceCardBackgroundLayer {
         var copy = layer
         // 拖拽绿线/圆点可绕过滑块范围直接写 slices，写回前按模型口径兜底钳制：
-        // 单边帽块上限 0.6，对侧合计留 10% 中心带，整图才不会被压成一团。
+        // 单边帽块上限 1.0，对侧合计由模型 balanced 再留 2% 中心带，整图不压成一团。
         let cap: (Double) -> Double = { min(max($0.isFinite ? $0 : 0, 0), AppearanceCardBackgroundLayer.maxSingle) }
         copy.sliceTop = cap(slices.top)
         copy.sliceBottom = cap(slices.bottom)
