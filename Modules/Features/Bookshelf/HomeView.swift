@@ -276,7 +276,12 @@ struct HomeView: View {
     private var hInset: CGFloat { sizeClass == .regular ? 32 : 20 }
     private var isCompactFiveColumnGrid: Bool { gs.bookshelfGridColumnCount >= 5 }
     private var gridHorizontalInset: CGFloat {
-        sizeClass == .regular ? 32 : (isCompactFiveColumnGrid ? DSSpacing.lg : hInset)
+        if sizeClass == .regular { return 32 }
+        if isCompactFiveColumnGrid { return DSSpacing.lg }
+        // 单列大卡片：按宽度比例把卡片在可用宽内居中，左右边距对称。
+        let w = max(gridGeometry.width, 1)
+        let ratio = CGFloat(gs.bookshelfCardWidthRatio)
+        return max(0, w * (1 - ratio) / 2)
     }
     private var gridColumnSpacing: CGFloat {
         isCompactFiveColumnGrid ? DSSpacing.sm : DSSpacing.md

@@ -169,6 +169,10 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         wv.scrollView.backgroundColor = .clear
         wv.navigationDelegate = coordinator
         wv.uiDelegate = coordinator
+        AppLogger.info("⟐ AO3 委托挂载完成", context: [
+            "uiDelegate": wv.uiDelegate.map { String(describing: type(of: $0)) } ?? "nil",
+            "navigationDelegate": wv.navigationDelegate.map { String(describing: type(of: $0)) } ?? "nil"
+        ])
 
         coordinator.attach(webView: wv)
 

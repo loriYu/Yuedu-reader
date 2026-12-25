@@ -67,6 +67,17 @@ enum Ao3Bootstrap {
             }
             __faDiag({ boot: 'start', raf: typeof window.requestAnimationFrame });
 
+            // 探针：前端进入原生 confirm 前上报一次。若原生 confirm 委托未回调，
+            // 日志会出现 "confirm-invoked" 但无原生 confirm 回调，即可定位断点在 WebKit 委托侧。
+            if (!window.__faConfirmHooked) {
+                window.__faConfirmHooked = true;
+                var __faOrigConfirm = window.confirm.bind(window);
+                window.confirm = function (msg) {
+                    __faDiag({ boot: 'confirm-invoked', message: String(msg).slice(0, 60) });
+                    return __faOrigConfirm(msg);
+                };
+            }
+
             var __faSuspended = false;
             globalThis.__faIntervals = [];
             globalThis.__faPerf = { mo: 0, apply: 0, render: 0, raf: 0, rafBy: {}, start: Date.now(), nodes: {} };

@@ -629,6 +629,10 @@ class GlobalSettings {
     /// 书架简介卡片摘要行数：0 = 全部显示（不截断），1...4 = 限定行数。
     nonisolated static let bookshelfIntroLineLimitRange: ClosedRange<Int> = 0...4
     static let defaultBookshelfIntroLineLimit: Int = 2
+    /// 单列大卡片下，卡片宽度占屏内可用宽的比例（0.7...1.0）。1.0 = 贴满可用宽；
+    /// 多列紧凑网格忽略本设置。卡片在可用宽内水平居中。
+    nonisolated static let bookshelfCardWidthRatioRange: ClosedRange<Double> = 0.7...1.0
+    static let defaultBookshelfCardWidthRatio: Double = 1.0
     /// "默認" (classic) — the app's original look; also the fallback when a
     /// selected Pro theme becomes unavailable (entitlement lapse / deletion).
     nonisolated static let defaultAppearanceThemeID = AppearanceThemePreset.classicID
@@ -664,6 +668,7 @@ class GlobalSettings {
     private static let bookshelfCardHorizontalPaddingKey = "yd_bookshelf_card_horizontal_padding"
     private static let bookshelfCardVerticalPaddingKey = "yd_bookshelf_card_vertical_padding"
     private static let bookshelfIntroLineLimitKey = "yd_bookshelf_intro_line_limit"
+    private static let bookshelfCardWidthRatioKey = "yd_bookshelf_card_width_ratio"
     private static let globalFontPostScriptKey = "yd_global_font_postscript"
     private static let commentBubbleFollowsSourceSVGKey = "yd_comment_bubble_follows_source_svg"
     private static let commentBubblePresetModeKey = "yd_comment_bubble_preset_mode"
@@ -1615,6 +1620,17 @@ class GlobalSettings {
             }
         }
     }
+    /// 单列大卡片宽度占屏内可用宽的比例（0.7...1.0），多列紧凑网格忽略。
+    var bookshelfCardWidthRatio: Double {
+        didSet {
+            let clamped = Self.clampedBookshelfCardWidthRatio(bookshelfCardWidthRatio)
+            if bookshelfCardWidthRatio != clamped {
+                bookshelfCardWidthRatio = clamped
+            } else {
+                UserDefaults.standard.set(clamped, forKey: Self.bookshelfCardWidthRatioKey)
+            }
+        }
+    }
     var appearanceUsesSeparateDarkTheme: Bool {
         didSet {
             UserDefaults.standard.set(appearanceUsesSeparateDarkTheme, forKey: Self.appearanceSeparateDarkThemeKey)
@@ -2118,6 +2134,10 @@ class GlobalSettings {
 
     nonisolated static func clampedBookshelfIntroLineLimit(_ value: Int) -> Int {
         min(max(value, bookshelfIntroLineLimitRange.lowerBound), bookshelfIntroLineLimitRange.upperBound)
+    }
+
+    nonisolated static func clampedBookshelfCardWidthRatio(_ value: Double) -> Double {
+        min(max(value, bookshelfCardWidthRatioRange.lowerBound), bookshelfCardWidthRatioRange.upperBound)
     }
 
     func defaultCoverFileNames(for scheme: DefaultCoverScheme) -> [String] {
@@ -2867,6 +2887,10 @@ class GlobalSettings {
         bookshelfIntroLineLimit = Self.clampedBookshelfIntroLineLimit(
             (UserDefaults.standard.object(forKey: Self.bookshelfIntroLineLimitKey) as? Int)
             ?? Self.defaultBookshelfIntroLineLimit
+        )
+        bookshelfCardWidthRatio = Self.clampedBookshelfCardWidthRatio(
+            (UserDefaults.standard.object(forKey: Self.bookshelfCardWidthRatioKey) as? Double)
+            ?? Self.defaultBookshelfCardWidthRatio
         )
         appearanceFollowsSystem =
             (UserDefaults.standard.object(forKey: Self.appearanceFollowsSystemKey) as? Bool)

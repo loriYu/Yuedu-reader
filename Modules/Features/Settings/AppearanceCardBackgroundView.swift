@@ -138,6 +138,14 @@ struct AppearanceCardBackgroundView: View {
 
             Section {
                 SettingsSliderRow(
+                    title: localized("卡片宽度"),
+                    systemImage: "rectangle.split.3x1",
+                    valueText: opacityPercent(settings.bookshelfCardWidthRatio),
+                    value: $settings.bookshelfCardWidthRatio,
+                    range: GlobalSettings.bookshelfCardWidthRatioRange,
+                    step: 0.05
+                )
+                SettingsSliderRow(
                     title: localized("左右內邊距"),
                     systemImage: "arrow.left.and.right",
                     valueText: paddingText(settings.bookshelfCardHorizontalPadding),
