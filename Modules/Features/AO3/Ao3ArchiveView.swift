@@ -28,8 +28,6 @@ struct Ao3ArchiveView: View {
     @State private var showBackupAlert = false
     /// WebView 协调器：导入完成后重放一次作品注入，刷新当前 fa 页列表。
     @State private var coordinator: Ao3ArchiveWebView.Coordinator?
-    /// 内置外观选择（default/frosted/receipt），持久化到本机；独立于前端个人皮肤列表。
-    @AppStorage("fa.skin.v1") private var skinKey: String = "default"
 
     private var coverBinding: Binding<Bool> {
         Binding(get: { openBookId != nil }, set: { if !$0 { openBookId = nil } })
@@ -51,23 +49,6 @@ struct Ao3ArchiveView: View {
                         }
                         .accessibilityLabel("关闭")
                     }
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Button { skinKey = "default" } label: {
-                            Label("默认外观", systemImage: skinKey == "default" ? "checkmark" : "")
-                        }
-                        Button { skinKey = "frosted" } label: {
-                            Label("磨砂玻璃", systemImage: skinKey == "frosted" ? "checkmark" : "")
-                        }
-                        Button { skinKey = "receipt" } label: {
-                            Label("超市小票", systemImage: skinKey == "receipt" ? "checkmark" : "")
-                        }
-                    } label: {
-                        Image(systemName: "paintbrush")
-                            .font(.system(size: 18))
-                    }
-                    .accessibilityLabel("外观皮肤")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -101,8 +82,6 @@ struct Ao3ArchiveView: View {
                 }
             }
             .onAppear {
-                coordinator?.skinKey = skinKey
-                coordinator?.applySkin()
                 coordinator?.resumeFrontend()
                 coordinator?.refreshWorks()
             }
@@ -115,10 +94,6 @@ struct Ao3ArchiveView: View {
             }
             .onChange(of: store.books) { _, _ in
                 coordinator?.refreshWorks()
-            }
-            .onChange(of: skinKey) { _, key in
-                coordinator?.skinKey = key
-                coordinator?.applySkin()
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -250,8 +225,6 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         weak var container: UIView?
         private let store: BookStore
         private let onOpenBook: (UUID) -> Void
-        /// 原生内置外观选择（default/frosted/receipt），由外层 @AppStorage 同步。
-        var skinKey: String = "default"
 
         init(store: BookStore, onOpenBook: @escaping (UUID) -> Void) {
             self.store = store
@@ -301,97 +274,11 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
 
         // MARK: 软件主题外壳
 
-        /// 把软件当前主题色与书架卡片参数注入 FA 页，覆盖作品卡片与搜索面板外壳；
-        /// FA 内部标签 / 简介 / 排版生成不动。FA 自定义主题仍优先覆盖本默认层。
+        /// 壳只负责把页面壁纸透出；卡片底色、边框、角花、圆角、间距与配色全部交 FA 前端皮肤体系。
+        /// 这里仅保证 body/#view 透明，让原生固定壁纸层可见，不再覆盖前端任何卡片样式或主题色。
         func applySoftwareThemeCSS() {
             guard let wv = webView else { return }
-            let scheme = wv.traitCollection.userInterfaceStyle
-            let preset = AppearanceThemePreset.activeAppThemes.theme(for: scheme)
-            let settings = GlobalSettings.shared
-
-            let paper = preset?.appCardBackground ?? UIColor.secondarySystemGroupedBackground
-            let soft = preset?.appSecondaryBackground ?? UIColor.tertiarySystemBackground
-            let line = preset?.appSeparator ?? UIColor.separator
-            let ink = preset?.text ?? UIColor.label
-            let accent = preset?.accent ?? UIColor.tintColor
-            let bg = preset?.appPageBackground ?? UIColor.systemBackground
-
-            let fillOpacity = settings.bookshelfCardFillOpacity
-            let corner = settings.bookshelfCardCornerRadius
-            let padX = settings.bookshelfCardHorizontalPadding
-            let padY = settings.bookshelfCardVerticalPadding
-            let layer = settings.customCardBackground?.layer(for: scheme)
-            let padTop = layer?.padTop ?? padY
-            let padBottom = layer?.padBottom ?? padY
-            let padLeft = layer?.padLeft ?? padX
-            let padRight = layer?.padRight ?? padX
-            let bandScale = layer?.bandScale ?? 1
-
-            let fillAlpha = 1 - fillOpacity
-            var bgImage: String?
-            if let fileName = layer?.imageFileName,
-               let data = AppearanceCardBackgroundImageStore.shared.fileData(fileName: fileName) {
-                let ext = (fileName as NSString).pathExtension.lowercased()
-                let mime = ext == "png" ? "image/png" : ext == "webp" ? "image/webp" : "image/jpeg"
-                bgImage = "data:\(mime);base64,\(data.base64EncodedString())"
-            }
-
-            // 页面壁纸由原生固定层持有（applyWallpaper），body/#view 透明透出，不在 CSS 铺背景图。
-            let borderWidth = layer?.borderWidth ?? 0
-            let borderEnabled = layer?.borderEnabled ?? (borderWidth > 0)
-            let borderColor = (layer?.borderHex).map {
-                AppearanceThemePreset.hex($0, alpha: layer?.borderOpacity ?? 1)
-            } ?? line
-
-            // 卡片图适配：
-            //  - stretch：整幅图拉伸铺满卡片（100% 100%）。
-            //  - nineSlice：真九宫切片，border-image 切出四角/四边帽块固定不缩放、中心纸纹拉伸，
-            //    切片比例来自 layer（相对图尺寸的 0–1 分数）；切片全为 0 时回退居中裁切，避免整幅压扁。
-            let sliceTop = layer?.sliceTop ?? 0
-            let sliceRight = layer?.sliceRight ?? 0
-            let sliceBottom = layer?.sliceBottom ?? 0
-            let sliceLeft = layer?.sliceLeft ?? 0
-            let hasSlice = layer?.mode == .nineSlice &&
-                [sliceTop, sliceRight, sliceBottom, sliceLeft].contains { $0 > 0 }
-            let cardFit = layer?.mode == .nineSlice ? "cover" : "100% 100%"
-
-            var css = ""
-            css += ":root{--bg:\(bg.faCSS());--paper:\(paper.faCSS());--ink:\(ink.faCSS());--muted:\(ink.faCSS(alpha:0.62));--accent:\(accent.faCSS());--soft:\(soft.faCSS());--line:\(line.faCSS());}\n"
-
-            css += "body,#view{background-color:transparent!important;background-image:none!important;}\n"
-
-            css += ".work,.panel{background-color:\(paper.faCSS(alpha: fillAlpha))!important;border-radius:\(corner)px!important;padding:\(padTop)px \(padRight)px \(padBottom)px \(padLeft)px!important;"
-            if let bgImage {
-                if hasSlice {
-                    // 九宫切片：fill 保留中心块铺满内容区；stretch 拉伸中间纸纹，四角帽块不被拉粗/压扁。
-                    let slice = "\(sliceTop * 100)% \(sliceRight * 100)% \(sliceBottom * 100)% \(sliceLeft * 100)%"
-                    // 帽块显示带宽跟随切片分数：top/bottom 相对卡片高、left/right 相对卡片宽，
-                    // 与原生 capInsets 的边带口径一致；固定倍数会把帽块压进 12px 边带导致压扁。
-                    // 帽块显示带宽 = 切片分数 × 边饰倍数；边饰越小，边框花纹越细。
-                    let band = "\(sliceTop * 100 * bandScale)% \(sliceRight * 100 * bandScale)% \(sliceBottom * 100 * bandScale)% \(sliceLeft * 100 * bandScale)%"
-                    css += "border-image-source:url('\(bgImage)')!important;"
-                    css += "border-image-slice:\(slice) fill!important;"
-                    css += "border-image-width:\(band)!important;border-image-outset:0!important;border-image-repeat:stretch!important;"
-                    css += "border-style:solid!important;border-width:12px!important;"
-                } else {
-                    css += "background-image:url('\(bgImage)')!important;background-size:\(cardFit);background-position:center;background-repeat:no-repeat;"
-                }
-            }
-            // 九切片图自带金边，不再叠加 fork 原生描边；stretch 模式保留独立描边开关。
-            if hasSlice {
-                css += "border-color:transparent!important;"
-            } else if borderEnabled && borderWidth > 0 {
-                css += "border:\(borderWidth)px solid \(borderColor.faCSS())!important;"
-            } else {
-                css += "border:0!important;"
-            }
-            css += "}\n"
-
-            // 压掉 FA 皮肤四角花藤与自带卡片底图，让位软件外壳。
-            css += ".work.a68-skin-target>.a69-card-background{display:none!important}\n"
-            css += ".work.a68-skin-target::before,.work.a68-skin-target::after{display:none!important}\n"
-            // 搜索 / 筛选输入框配色跟随软件次级面。
-            css += ".search input,.filters select,.filters input{background-color:\(soft.faCSS());border-color:\(line.faCSS());color:\(ink.faCSS());}\n"
+            let css = "body,#view{background-color:transparent!important;background-image:none!important;}\n"
 
             let js = """
             (function(){
@@ -407,57 +294,6 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
               }
             })();
             """
-            wv.evaluateJavaScript(js)
-        }
-
-        // MARK: 内置外观皮肤（原生 CSS 注入，独立于前端 IndexedDB 个人皮肤列表）
-
-        /// 读取预置皮肤 JSON 中的 globalUi CSS（纯模板，无图片/字体素材）。
-        private func loadSkinCSS(_ resource: String) -> String? {
-            let candidates = [
-                Bundle.main.url(forResource: resource, withExtension: "json", subdirectory: "FicArchive/skins"),
-                Bundle.main.url(forResource: resource, withExtension: "json")
-            ]
-            guard let url = candidates.compactMap({ $0 }).first,
-                  let data = try? Data(contentsOf: url),
-                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let skins = root["skins"] as? [[String: Any]],
-                  let skin = skins.first,
-                  let appearance = skin["appearance"] as? [String: Any],
-                  let extras = appearance["skinExtras"] as? [String: Any],
-                  let globalUi = extras["globalUi"] as? [String: Any],
-                  let css = globalUi["source"] as? String else { return nil }
-            return css
-        }
-
-        /// 按当前 skinKey 把选定皮肤 CSS 注入页面；default 移除内置皮肤样式层。
-        /// FA 选择器别名 `.fa-card` 映射到真实卡片节点 `.a68-skin-target`。
-        func applySkin() {
-            guard let wv = webView else { return }
-            let resource: String?
-            switch skinKey {
-            case "frosted": resource = "FicArchive-Frosted-Glass"
-            case "receipt": resource = "FicArchive-Receipt-Universal"
-            default: resource = nil
-            }
-            var css: String?
-            if let resource, let raw = loadSkinCSS(resource) {
-                css = raw.replacingOccurrences(of: ".fa-card", with: ".a68-skin-target") + Ao3Bootstrap.sideGlassCSS
-            }
-            let js: String
-            if let css {
-                let mapped = Ao3Bootstrap.cssTemplate(css)
-                js = """
-                (function(){try{
-                  var s=document.getElementById('fa-native-skin');
-                  if(!s){s=document.createElement('style');s.id='fa-native-skin';document.head.appendChild(s);}
-                  s.textContent=\(mapped);
-                }catch(e){try{window.webkit.messageHandlers.faBridge.postMessage({action:'diag',message:'applySkin: '+(e&&e.message)});}catch(_){}}}
-                })();
-                """
-            } else {
-                js = "var s=document.getElementById('fa-native-skin');if(s)s.remove();"
-            }
             wv.evaluateJavaScript(js)
         }
 
@@ -518,7 +354,6 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             applyWallpaper()
             applySoftwareThemeCSS()
-            applySkin()
             seedBuiltinSkins()
             // 页面重载后前端 state 已清空，重置签名保证本次注入必然重放。
             lastInjectionSignature = ""
