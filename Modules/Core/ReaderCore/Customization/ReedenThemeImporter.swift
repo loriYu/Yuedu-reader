@@ -318,9 +318,9 @@ enum ReedenThemeImporter {
             sliceLeft: insets.left,
             sliceBottom: insets.bottom,
             sliceRight: insets.right,
+            imageOpacity: variant.cardBackgroundImageOpacity ?? 1,
             fillHex: fill?.rgb,
             fillOpacity: fill?.alpha ?? 1,
-            imageOpacity: variant.cardBackgroundImageOpacity ?? 1,
             borderHex: border?.rgb,
             borderWidth: border == nil ? 0 : 1,
             borderOpacity: border?.alpha ?? 1
