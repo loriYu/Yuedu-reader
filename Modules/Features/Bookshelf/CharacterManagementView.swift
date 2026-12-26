@@ -138,7 +138,10 @@ struct CharacterManagementView: View {
     }
 
     private var reorderAction: ((IndexSet, Int) -> Void)? {
-        searchActive ? nil : move
+        guard !searchActive else { return nil }
+        return { source, destination in
+            move(from: source, to: destination)
+        }
     }
 
     private func delete(at offsets: IndexSet) {
