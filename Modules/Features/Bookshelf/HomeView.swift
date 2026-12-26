@@ -1447,8 +1447,6 @@ struct EditBookSheet: View {
     @State private var coverUrlInput: String
     @State private var isApplyingCover = false
     @State private var coverErrorMessage: String?
-    /// 长按待删除的本书角色；nil 表示删除确认弹框未打开。
-    @State private var pendingRemoveCharacter: String?
     /// Who gave the description and cover the filler filled in, when either is in effect
     /// (unified library 3a-2): the sheet offers to remove them. Read from the sidecar once.
     @State private var filledIntroOrigin: String?
@@ -1600,15 +1598,20 @@ struct EditBookSheet: View {
                                         .padding(.vertical, 2)
                                         .background(characterTagFill)
                                         .clipShape(Capsule())
-                                        .onLongPressGesture { pendingRemoveCharacter = name }
-                                        .accessibilityAddTraits(.isButton)
-                                        .accessibilityLabel(localized("長按刪除角色") + name)
                                 }
                             }
                             .padding(.vertical, 4)
                         }
                         .interfaceSectionSurface()
                     }
+                    Section {
+                        NavigationLink {
+                            CharacterManagementView(bookId: book.id)
+                        } label: {
+                            SettingsRowLabel(localized("管理角色"), systemImage: "person.crop.circle")
+                        }
+                    }
+                    .interfaceSectionSurface()
                     Section {
                         TextField(localized("簡介"), text: $introInput, axis: .vertical)
                             .lineLimit(3...10)
@@ -1676,23 +1679,6 @@ struct EditBookSheet: View {
                     Button(localized("確定"), role: .cancel) {}
                 } message: {
                     Text(coverErrorMessage ?? "")
-                }
-                .alert(
-                    localized("刪除角色"),
-                    isPresented: Binding(
-                        get: { pendingRemoveCharacter != nil },
-                        set: { if !$0 { pendingRemoveCharacter = nil } }
-                    )
-                ) {
-                    Button(localized("刪除"), role: .destructive) {
-                        if let name = pendingRemoveCharacter {
-                            store.removeCharacter(name, bookId: book.id)
-                        }
-                        pendingRemoveCharacter = nil
-                    }
-                    Button(localized("取消"), role: .cancel) { pendingRemoveCharacter = nil }
-                } message: {
-                    Text(localized("確定從本書移除角色") + "「\(pendingRemoveCharacter ?? "")」？")
                 }
         }
     }

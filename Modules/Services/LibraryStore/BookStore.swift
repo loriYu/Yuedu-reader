@@ -1558,6 +1558,35 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         saveMeta()
     }
 
+    /// 批量追加角色：去空白、去重、跳过已存在；只挂本书。
+    func addCharacters(_ names: [String], bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        var chars = (meta.characters ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var seen = Set(chars)
+        for raw in names {
+            let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, !seen.contains(t) else { continue }
+            seen.insert(t)
+            chars.append(t)
+        }
+        meta.characters = chars
+        records[idx].ao3 = meta
+        saveMeta()
+    }
+
+    /// 按给定顺序重排本书角色；ordered 里不存在的旧角色兜底保留在末尾，删空清字段。
+    func reorderCharacters(bookId: UUID, ordered: [String]) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        let current = Set(meta.characters ?? [])
+        var out = ordered.filter { current.contains($0) }
+        for c in (meta.characters ?? []) where !out.contains(c) { out.append(c) }
+        meta.characters = out.isEmpty ? nil : out
+        records[idx].ao3 = meta
+        saveMeta()
+    }
+
     /// 彻底删除已在回收站的作品（正文 + 版本副本）。
     func purgeTrashed(bookId: UUID) {
         AppLogger.info("[AO3Trash] purge id=\(bookId.uuidString)")
