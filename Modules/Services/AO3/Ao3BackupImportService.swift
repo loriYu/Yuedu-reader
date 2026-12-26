@@ -57,7 +57,9 @@ final class Ao3BackupImportService {
                     title: work.title,
                     author: work.author,
                     sourceURL: work.sourceURL,
-                    format: .plainText
+                    format: .plainText,
+                    subdirectory: Ao3ImportService.ao3GroupName,
+                    fileBaseName: BookFileNameSanitizer.ao3BaseName(title: work.title, author: work.author)
                 )
                 store.setGroup(Ao3ImportService.ao3GroupName, for: book.id)
                 store.setAo3Metadata(Self.metadata(work: work), for: book.id)

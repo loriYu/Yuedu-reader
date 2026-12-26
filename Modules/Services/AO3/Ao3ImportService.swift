@@ -56,7 +56,9 @@ final class Ao3ImportService {
             title: parsed.title,
             author: parsed.author,
             sourceURL: sourceURL,
-            format: .plainText
+            format: .plainText,
+            subdirectory: Self.ao3GroupName,
+            fileBaseName: BookFileNameSanitizer.ao3BaseName(title: parsed.title, author: parsed.author)
         )
 
         store.setGroup(Self.ao3GroupName, for: book.id)
@@ -77,7 +79,9 @@ final class Ao3ImportService {
             title: title.isEmpty ? "未命名作品" : title,
             author: author.isEmpty ? "網路書籍" : author,
             sourceURL: sourceURL,
-            format: .plainText
+            format: .plainText,
+            subdirectory: Self.ao3GroupName,
+            fileBaseName: BookFileNameSanitizer.ao3BaseName(title: title, author: author)
         )
         store.setGroup(Self.ao3GroupName, for: book.id)
         let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)

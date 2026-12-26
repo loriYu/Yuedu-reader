@@ -362,6 +362,10 @@ class BookStore: @MainActor ObservableObject, BookProvider {
            offShelfReadRecordsDefaults != nil {
             ShelfWorkLaunchMerge.schedule(store: self)
         }
+        // 主书架启动后后台归集 AO3 书到 `AO3/` 文件夹并改名；幂等，缺省不影响测试与其它书架。
+        if metadataFileURL == Self.booksMetaFileURL {
+            Task { @MainActor in self.migrateAo3FilesIfNeeded() }
+        }
         if let legacyReaderSettingsDefaults {
             readerSettings.migrateLegacyFixedPageReadingModes(
                 from: legacyReaderSettingsDefaults,
@@ -929,14 +933,18 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         title: String,
         author: String = "網路書籍",
         sourceURL: String,
-        format: ImportedBookContentFormat = .plainText
+        format: ImportedBookContentFormat = .plainText,
+        subdirectory: String? = nil,
+        fileBaseName: String? = nil
     ) throws -> ReadingBook {
         return try saveBook(
             title: title,
             author: author,
             content: content,
             source: sourceURL,
-            format: format
+            format: format,
+            subdirectory: subdirectory,
+            fileBaseName: fileBaseName
         )
     }
 
@@ -2933,17 +2941,90 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         author: String,
         content: String,
         source: String,
-        format: ImportedBookContentFormat = .plainText
+        format: ImportedBookContentFormat = .plainText,
+        subdirectory: String? = nil,
+        fileBaseName: String? = nil
     ) throws -> ReadingBook {
-        let filename = "\(UUID().uuidString).\(format.fileExtension)"
-        let fileURL = documentsURL(for: filename)
+        let ext = format.fileExtension
+        let fm = FileManager.default
+
+        // 可选子目录（AO3 归集）；缺省维持现状平铺 Documents 根。
+        if let subdirectory {
+            let dir = StorageLocations.documents.appendingPathComponent(subdirectory, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        let stem: String
+        if let base = BookFileNameSanitizer.sanitizing(fileBaseName ?? ""), !base.isEmpty {
+            stem = base
+        } else {
+            stem = UUID().uuidString
+        }
+
+        var filename = "\(stem).\(ext)"
+        // 自定义命名且目标已存在时，补一段短 UUID，不覆盖、不丢书。
+        if fileBaseName != nil {
+            let dir = subdirectory.map {
+                StorageLocations.documents.appendingPathComponent($0, isDirectory: true)
+            } ?? StorageLocations.documents
+            if fm.fileExists(atPath: dir.appendingPathComponent(filename).path) {
+                filename = "\(stem)-\(UUID().uuidString.prefix(8)).\(ext)"
+            }
+        }
+
+        let relative = subdirectory.map { "\($0)/\(filename)" } ?? filename
+        let fileURL = documentsURL(for: relative)
         try content.write(to: fileURL, atomically: true, encoding: .utf8)
         var book = ReadingBook(
-            title: title, author: author, source: source, contentFilename: filename)
+            title: title, author: author, source: source, contentFilename: relative)
         book.contentPipelineKind = (format == .html) ? .html : .txt
         records.insert(book, at: 0)
         saveMeta()
         return book
+    }
+
+    /// 一次性迁移：把仍平铺在 Documents 根目录的 AO3 书搬进 `AO3/` 文件夹，
+    /// 文件改名「书名-作者.txt」。幂等：已带 `AO3/` 前缀的跳过；失败只记日志、保留原文件。
+    private func migrateAo3FilesIfNeeded() {
+        let group = Ao3ImportService.ao3GroupName
+        let fm = FileManager.default
+        let docs = StorageLocations.documents
+        let groupDir = docs.appendingPathComponent(group, isDirectory: true)
+
+        var updated = records
+        var migrated = 0
+
+        for index in updated.indices {
+            let book = updated[index]
+            guard book.group == group else { continue }
+            let filename = book.contentFilename
+            guard !filename.isEmpty, !filename.contains("/") else { continue }
+            let ext = (filename as NSString).pathExtension.lowercased()
+            guard ext == "txt" else { continue }
+
+            let sourceURL = docs.appendingPathComponent(filename)
+            guard fm.fileExists(atPath: sourceURL.path) else { continue }
+
+            let base = BookFileNameSanitizer.ao3BaseName(title: book.title, author: book.author)
+            var targetName = "\(base).\(ext)"
+            do {
+                try fm.createDirectory(at: groupDir, withIntermediateDirectories: true)
+                if fm.fileExists(atPath: groupDir.appendingPathComponent(targetName).path) {
+                    targetName = "\(base)-\(UUID().uuidString.prefix(8)).\(ext)"
+                }
+                let targetURL = groupDir.appendingPathComponent(targetName)
+                try fm.moveItem(at: sourceURL, to: targetURL)
+                updated[index].contentFilename = "\(group)/\(targetName)"
+                migrated += 1
+            } catch {
+                AppLogger.error("AO3 文件迁移失败：\(filename)", error: error)
+            }
+        }
+
+        guard migrated > 0 else { return }
+        records = updated
+        saveMeta()
+        AppLogger.info("⟐ AO3 文件迁移完成，共 \(migrated) 本")
     }
 
     /// Book content files stay in Documents: they are the user's own files, and being
