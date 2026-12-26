@@ -76,27 +76,10 @@ struct CharacterManagementView: View {
         .navigationTitle(localized("管理角色"))
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    Button {
-                        addNameText = ""
-                        showsAddAlert = true
-                    } label: {
-                        Label(localized("添加角色"), systemImage: "plus")
-                    }
-                    Button {
-                        bulkText = ""
-                        showsBulkSheet = true
-                    } label: {
-                        Label(localized("批量創建角色"), systemImage: "square.and.pencil")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                EditButton()
-            }
+            ToolbarItem(placement: .topBarLeading) { addMenu }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { editButton }
         }
         .environment(\.editMode, $editMode)
         .themedAppSurface(for: .settings)
@@ -110,6 +93,29 @@ struct CharacterManagementView: View {
         .sheet(isPresented: $showsBulkSheet) {
             bulkAddSheet
         }
+    }
+
+    private var addMenu: some View {
+        Menu {
+            Button {
+                addNameText = ""
+                showsAddAlert = true
+            } label: {
+                Label(localized("添加角色"), systemImage: "plus")
+            }
+            Button {
+                bulkText = ""
+                showsBulkSheet = true
+            } label: {
+                Label(localized("批量創建角色"), systemImage: "square.and.pencil")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+    }
+
+    private var editButton: some View {
+        EditButton()
     }
 
     private var bulkAddSheet: some View {
