@@ -2954,9 +2954,10 @@ class BookStore: @MainActor ObservableObject, BookProvider {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
 
+        let sanitizedBase = BookFileNameSanitizer.sanitizing(fileBaseName ?? "")
         let stem: String
-        if let base = BookFileNameSanitizer.sanitizing(fileBaseName ?? ""), !base.isEmpty {
-            stem = base
+        if !sanitizedBase.isEmpty {
+            stem = sanitizedBase
         } else {
             stem = UUID().uuidString
         }
