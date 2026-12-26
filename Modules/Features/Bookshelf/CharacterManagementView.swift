@@ -42,6 +42,22 @@ struct CharacterManagementView: View {
     var body: some View {
         Form {
             Section {
+                Button {
+                    addNameText = ""
+                    showsAddAlert = true
+                } label: {
+                    Label(localized("添加角色"), systemImage: "plus")
+                }
+                Button {
+                    bulkText = ""
+                    showsBulkSheet = true
+                } label: {
+                    Label(localized("批量創建角色"), systemImage: "square.and.pencil")
+                }
+            }
+            .interfaceSectionSurface()
+
+            Section {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(DSColor.textSecondary)
@@ -63,7 +79,7 @@ struct CharacterManagementView: View {
                     }
                     .onDelete(perform: delete)
                     // 搜索過濾狀態下拖動排序的索引不對應全量，這時禁用拖動。
-                    .onMove(perform: searchActive ? nil : move)
+                    .onMove(perform: reorderAction)
                 }
             } header: {
                 Text(String(format: localized("角色數量"), characters.count))
@@ -75,7 +91,9 @@ struct CharacterManagementView: View {
         .scrollContentBackground(.hidden)
         .navigationTitle(localized("管理角色"))
         .toolbarTitleDisplayMode(.inline)
-        .toolbar { toolbarContent }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { EditButton() }
+        }
         .environment(\.editMode, $editMode)
         .themedAppSurface(for: .settings)
         .alert(localized("添加角色"), isPresented: $showsAddAlert) {
@@ -87,29 +105,6 @@ struct CharacterManagementView: View {
         }
         .sheet(isPresented: $showsBulkSheet) {
             bulkAddSheet
-        }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Menu {
-                Button {
-                    addNameText = ""
-                    showsAddAlert = true
-                } label: {
-                    Label(localized("添加角色"), systemImage: "plus")
-                }
-                Button {
-                    bulkText = ""
-                    showsBulkSheet = true
-                } label: {
-                    Label(localized("批量創建角色"), systemImage: "square.and.pencil")
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            EditButton()
         }
     }
 
@@ -140,6 +135,10 @@ struct CharacterManagementView: View {
             }
             .themedAppSurface(for: .settings)
         }
+    }
+
+    private var reorderAction: ((IndexSet, Int) -> Void)? {
+        searchActive ? nil : move
     }
 
     private func delete(at offsets: IndexSet) {
