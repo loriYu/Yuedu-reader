@@ -1530,6 +1530,34 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         AppLogger.info("[AO3Trash] markTrash=\(trashed) id=\(bookId.uuidString) title=\(records[idx].title)")
     }
 
+    // MARK: 本书角色（characters）——只挂当前这本书，不做跨书角色池
+
+    /// 追加一个角色到本书元数据；空白与重复项不写入。
+    func addCharacter(_ name: String, bookId: UUID) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        var chars = (meta.characters ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !chars.contains(trimmed) else { return }
+        chars.append(trimmed)
+        meta.characters = chars
+        records[idx].ao3 = meta
+        saveMeta()
+    }
+
+    /// 从本书移除指定角色；删空后清掉该字段，保持 sidecar 干净。
+    func removeCharacter(_ name: String, bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var meta = records[idx].ao3 ?? Ao3Metadata()
+        guard let chars = meta.characters, !chars.isEmpty else { return }
+        let next = chars.filter { $0 != name }
+        guard next != chars else { return }
+        meta.characters = next.isEmpty ? nil : next
+        records[idx].ao3 = meta
+        saveMeta()
+    }
+
     /// 彻底删除已在回收站的作品（正文 + 版本副本）。
     func purgeTrashed(bookId: UUID) {
         AppLogger.info("[AO3Trash] purge id=\(bookId.uuidString)")

@@ -1447,6 +1447,8 @@ struct EditBookSheet: View {
     @State private var coverUrlInput: String
     @State private var isApplyingCover = false
     @State private var coverErrorMessage: String?
+    /// 长按待删除的本书角色；nil 表示删除确认弹框未打开。
+    @State private var pendingRemoveCharacter: String?
     /// Who gave the description and cover the filler filled in, when either is in effect
     /// (unified library 3a-2): the sheet offers to remove them. Read from the sidecar once.
     @State private var filledIntroOrigin: String?
@@ -1480,6 +1482,19 @@ struct EditBookSheet: View {
     /// was opened with, and every cover action writes through the store.
     private var liveBook: ReadingBook {
         store.books.first { $0.id == book.id } ?? book
+    }
+
+    /// 本书角色（去空白、去重），编辑页长按可删除；导入解析与手动添加的混排。
+    private var editableCharacters: [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for raw in (liveBook.ao3?.characters ?? []) {
+            let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, !seen.contains(t) else { continue }
+            seen.insert(t)
+            out.append(t)
+        }
+        return out
     }
 
     var body: some View {
@@ -1564,6 +1579,26 @@ struct EditBookSheet: View {
                         }
                     }
                     .interfaceSectionSurface()
+                    if !editableCharacters.isEmpty {
+                        Section(header: Text(localized("角色")).foregroundStyle(DSColor.textSecondary)) {
+                            WrappingFlowLayout(spacing: 6, alignment: .leading) {
+                                ForEach(editableCharacters, id: \.self) { name in
+                                    Text(name)
+                                        .font(DSFont.caption2)
+                                        .foregroundStyle(DSColor.textPrimary)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 2)
+                                        .background(DSColor.surfaceTertiary)
+                                        .clipShape(Capsule())
+                                        .onLongPressGesture { pendingRemoveCharacter = name }
+                                        .accessibilityAddTraits(.isButton)
+                                        .accessibilityLabel(localized("長按刪除角色") + name)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .interfaceSectionSurface()
+                    }
                     Section {
                         TextField(localized("簡介"), text: $introInput, axis: .vertical)
                             .lineLimit(3...10)
@@ -1631,6 +1666,23 @@ struct EditBookSheet: View {
                     Button(localized("確定"), role: .cancel) {}
                 } message: {
                     Text(coverErrorMessage ?? "")
+                }
+                .alert(
+                    localized("刪除角色"),
+                    isPresented: Binding(
+                        get: { pendingRemoveCharacter != nil },
+                        set: { if !$0 { pendingRemoveCharacter = nil } }
+                    )
+                ) {
+                    Button(localized("刪除"), role: .destructive) {
+                        if let name = pendingRemoveCharacter {
+                            store.removeCharacter(name, bookId: book.id)
+                        }
+                        pendingRemoveCharacter = nil
+                    }
+                    Button(localized("取消"), role: .cancel) { pendingRemoveCharacter = nil }
+                } message: {
+                    Text(localized("確定從本書移除角色") + "「\(pendingRemoveCharacter ?? "")」？")
                 }
         }
     }
@@ -2019,6 +2071,19 @@ struct BookRow: View {
         return nil
     }
 
+    /// 本书角色胶囊：去空白、去重后展示；导入解析与手动添加的混排同一套样式。
+    private var characterTags: [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for raw in (book.ao3?.characters ?? []) {
+            let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, !seen.contains(t) else { continue }
+            seen.insert(t)
+            out.append(t)
+        }
+        return out
+    }
+
     /// 元信息行：格式 · 文件大小 · 字数；缺字段跳过，全空则整行隐藏。
     private var metaParts: [String] {
         var parts: [String] = [book.displayFormatLabel]
@@ -2076,13 +2141,28 @@ struct BookRow: View {
                 // 所属文件夹（图一「□ AO3」行），不是书源；无分组名时隐藏。
                 if !book.group.isEmpty {
                     HStack(spacing: 4) {
-                        Image(systemName: "square")
+                        Image(systemName: "folder.fill")
                             .font(DSFont.fixed(size: 10, weight: .regular))
                             .foregroundStyle(DSColor.textSecondary)
                         Text(book.group)
                             .font(DSFont.caption2)
                             .foregroundColor(DSColor.textSecondary)
                             .lineLimit(1)
+                    }
+                }
+
+                // 角色胶囊：来自本书元数据 characters，空则整行隐藏。
+                if !characterTags.isEmpty {
+                    WrappingFlowLayout(spacing: 6, alignment: .leading) {
+                        ForEach(characterTags, id: \.self) { name in
+                            Text(name)
+                                .font(DSFont.caption2)
+                                .foregroundStyle(DSColor.textPrimary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(DSColor.surfaceTertiary)
+                                .clipShape(Capsule())
+                        }
                     }
                 }
 
