@@ -92,7 +92,7 @@ struct CharacterManagementView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
             Menu {
                 Button {
                     addNameText = ""
@@ -109,8 +109,6 @@ struct CharacterManagementView: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
             EditButton()
         }
     }
