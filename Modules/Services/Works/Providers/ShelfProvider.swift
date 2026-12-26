@@ -43,16 +43,23 @@ final class ShelfProvider: CollectionBrowsing {
         CollectionCapabilities(search: .asYouType, paginates: false)
     }
 
+    /// AO3 固定分组的书只在原生书架 AO3 标签页与 FA 资源库出现，不混进探索页的
+    /// 继续阅读/书架栏目，也不作为书架分组卡出现。
+    private func isHiddenFromLocalSections(_ book: ReadingBook) -> Bool {
+        book.group == Ao3ImportService.ao3GroupName
+    }
+
     /// The root lists the groups, then every book on the shelf; a group lists its books.
     func browse(_ location: CollectionLocation?, after cursor: CollectionCursor?) async throws -> CollectionPage {
-        let books = store.books
+        let books = store.books.filter { !isHiddenFromLocalSections($0) }
         let shown: [ReadingBook]
         var entries: [CollectionEntry] = []
         if let location {
             let group = String(location.id.dropFirst("group/".count))
             shown = books.filter { $0.group == group }
         } else {
-            entries = store.allGroups.map { .location(CollectionLocation(id: "group/\($0)", title: $0)) }
+            let visibleGroups = store.allGroups.filter { $0 != Ao3ImportService.ao3GroupName }
+            entries = visibleGroups.map { .location(CollectionLocation(id: "group/\($0)", title: $0)) }
             shown = books
         }
         entries += items(shown)
@@ -76,7 +83,7 @@ final class ShelfProvider: CollectionBrowsing {
     func searchCopies(_ query: String) -> [ReadingBook] {
         let works = store.workIndex.search(query)
         guard !works.isEmpty else { return [] }
-        let shelf = Dictionary(store.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let shelf = Dictionary(store.books.filter { !isHiddenFromLocalSections($0) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<UUID>()
         return works.flatMap(\.members).compactMap { key in
             guard key.instance == .localLibrary, let id = UUID(uuidString: key.item),
@@ -100,15 +107,15 @@ final class ShelfProvider: CollectionBrowsing {
     /// 書架 (feedback #24): the shelf's books in the 書架 tab's order, the first `limit`. Books
     /// only, a group's too: a group's chip would have no page here to open.
     func bookshelf(limit: Int) -> [CollectionEntry] {
-        items(Array(sortOrder().sorted(store.books).prefix(limit)))
+        items(Array(sortOrder().sorted(store.books.filter { !isHiddenFromLocalSections($0) }).prefix(limit)))
     }
 
     /// 書架 in a layout of lists (maintainer, 2026-10-27): a card per group, as the 書架 tab
     /// groups it, then one of the books in none (未分組); each its first `limit` books in the tab's
     /// order. No page lists a group outside the shelf, so a card opens the books it drew.
     func bookshelfGroups(limit: Int) -> [CollectionEntry] {
-        let sorted = sortOrder().sorted(store.books)
-        let groups = store.allGroups.map { ($0, $0) } + [("", localized("未分組"))]
+        let sorted = sortOrder().sorted(store.books.filter { !isHiddenFromLocalSections($0) })
+        let groups = store.allGroups.filter { $0 != Ao3ImportService.ao3GroupName }.map { ($0, $0) } + [("", localized("未分組"))]
         return groups.compactMap { group, title -> CollectionEntry? in
             let books = sorted.lazy.filter { $0.group == group }.prefix(limit)
             guard !books.isEmpty else { return nil }
@@ -126,6 +133,7 @@ final class ShelfProvider: CollectionBrowsing {
 
     private func recentlyOpened(limit: Int, where included: (ReadingBook) -> Bool = \.isInContinueReading) -> [ReadingBook] {
         Array(store.books
+            .filter { !isHiddenFromLocalSections($0) }
             .compactMap { book in included(book) ? book.lastOpenedDate.map { (book, $0) } : nil }
             .sorted { $0.1 > $1.1 }
             .prefix(limit)

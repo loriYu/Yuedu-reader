@@ -304,24 +304,26 @@ private struct NineSlicedImage: View {
             let sR_i = iw * layer.sliceRight
             let sT_i = ih * layer.sliceTop
             let sB_i = ih * layer.sliceBottom
-            // 基准缩放：按宽度把源图等比适配到卡片。四角帽块宽高共用同一个系数，
-            // 源宽高比被锁住，不会被横、纵两个方向分别压缩而把山水拉高压瘦。
+            // 帽块统一等比系数：横、纵共用同一个 s，保证四角与边带保持源图宽高比，
+            // 不被宽、高两个方向分别压缩而把山水拉扁。
             let sx = size.width / iw
-            // 帽块目标尺寸 = 源帽块 × 基准系数 × 边饰倍数；宽高比与源一致。
-            var capW = sL_i * sx * band
-            var capR = sR_i * sx * band
-            var capT = sT_i * sx * band
-            var capB = sB_i * sx * band
-            // 不相交钳制：帽块合计超出卡片时，宽高用同一个回缩系数，保持帽块比例；
-            // 不再横、纵各自回缩，避免把固定帽块拉成另一个宽高比。
-            let xSum = capW + capR
-            let ySum = capT + capB
-            let kx = xSum > size.width ? size.width / xSum : 1
-            let ky = ySum > size.height ? size.height / ySum : 1
-            let k = min(kx, min(ky, 1))
-            if k < 1 {
-                capW *= k; capR *= k; capT *= k; capB *= k
-            }
+            let sy = size.height / ih
+            var s = min(sx, sy, 1)
+            // 再钳制到"帽块合计不超过卡片"：缩小方向最多到两根切线重叠（帽块趋近 0），
+            // 中心条带吸收剩余空间；中心可向放大方向无限拉伸。
+            let xCapTotal = sL_i + sR_i
+            let yCapTotal = sT_i + sB_i
+            if xCapTotal > 0 { s = min(s, size.width / xCapTotal) }
+            if yCapTotal > 0 { s = min(s, size.height / yCapTotal) }
+            s = max(s, 0.001)
+            // 帽块目标尺寸 = 源帽块 × 统一系数 × 边饰倍数；宽高比与源一致。
+            let capW = sL_i * s * band
+            let capR = sR_i * s * band
+            let capT = sT_i * s * band
+            let capB = sB_i * s * band
+            // 中心条带目标尺寸，钳到 ≥0（两切线重叠为止，不出现负宽/负高）。
+            let centerW = max(0, size.width - capW - capR)
+            let centerH = max(0, size.height - capT - capB)
             // 源帽块像素（用于裁剪）。
             let sL_px = sL_i * scale
             let sR_px = sR_i * scale
@@ -339,17 +341,17 @@ private struct NineSlicedImage: View {
             switch layer.sliceDirection {
             case .all:
                 srcX = [0, sL_px, sw - sR_px, sw]
-                dstX = [0, capW, size.width - capR, size.width]
+                dstX = [0, capW, capW + centerW, size.width]
                 srcY = [0, sT_px, sh - sB_px, sh]
-                dstY = [0, capT, size.height - capB, size.height]
+                dstY = [0, capT, capT + centerH, size.height]
             case .horizontal:
                 srcX = [0, sw]
                 dstX = [0, size.width]
                 srcY = [0, sT_px, sh - sB_px, sh]
-                dstY = [0, capT, size.height - capB, size.height]
+                dstY = [0, capT, capT + centerH, size.height]
             case .vertical:
                 srcX = [0, sL_px, sw - sR_px, sw]
-                dstX = [0, capW, size.width - capR, size.width]
+                dstX = [0, capW, capW + centerW, size.width]
                 srcY = [0, sh]
                 dstY = [0, size.height]
             }

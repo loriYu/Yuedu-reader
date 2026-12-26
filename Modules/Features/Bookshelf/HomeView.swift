@@ -547,7 +547,10 @@ struct HomeView: View {
         case .group(let group), .folder(let group):
             return sortedBooks(inGroup: group).map(ShelfEntry.book)
         case .all:
+            // AO3 固定分组只在顶部「AO3」胶囊标签页与 FA 资源库出现，不混进全部页，
+            // 也不在这里单独折成一个文件夹行。
             let books = sortedBooks(inGroup: nil)
+                .filter { $0.group != Ao3ImportService.ao3GroupName }
             let groups = Dictionary(grouping: books.filter { !$0.group.isEmpty }, by: \.group)
             var placed = Set<String>()
             var entries: [ShelfEntry] = []
@@ -1943,7 +1946,7 @@ struct BookRow: View {
     /// them as its own actions.
     var swipeIsOffered: Bool = false
 
-    /// 普通书行封面尺寸。文件夹缩略图用独立的 `BookshelfFolderRow.folderCoverSize`。
+    /// 普通书行封面尺寸；文件夹缩略图复用同一槽位尺寸。
     /// 图一目标比例约 1:1.4（宽:高 ≈ 0.71），封面竖长，宽度不再压窄右侧文字区。
     static let coverSize = CGSize(width: 64, height: 90)
     private let coverW: CGFloat = BookRow.coverSize.width
@@ -2477,8 +2480,8 @@ private enum BookshelfFolderLabel {
 /// opens the group's page. 選取 takes books only, so the folder dims and takes no taps while
 /// it is on, and its ••• goes as a book's does.
 private struct BookshelfFolderRow: View {
-    /// 文件夹缩略图沿用原小尺寸，不随普通书行封面放大。
-    private static let folderCoverSize = CGSize(width: 45, height: 65)
+    /// 文件夹缩略图与普通书行封面共用同一槽位尺寸，避免文件夹封面显得偏小。
+    private static let folderCoverSize = BookRow.coverSize
     let name: String
     let books: [ReadingBook]
     var isSelecting = false
