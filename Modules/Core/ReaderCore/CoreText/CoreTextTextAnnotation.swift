@@ -99,6 +99,11 @@ struct CoreTextReplaceSelectionRequest {
     let selectedText: String
 }
 
+/// 選字選單「設為角色」：把選中的詞寫進當前書的角色元數據，只掛本書。
+struct CoreTextSetCharacterRequest {
+    let selectedText: String
+}
+
 // MARK: - Note Requests
 
 /// 「筆記」選單項目 / 點擊筆記圓圈標記所發出的請求。閱讀器主畫面收到後負責
@@ -147,6 +152,7 @@ extension Notification.Name {
     static let coreTextUnderlineSelectionRequested = Notification.Name("coreTextUnderlineSelectionRequested")
     static let coreTextReplaceSelectionRequested = Notification.Name("coreTextReplaceSelectionRequested")
     static let coreTextNoteEditRequested = Notification.Name("coreTextNoteEditRequested")
+    static let coreTextSetCharacterRequested = Notification.Name("coreTextSetCharacterRequested")
     static let coreTextNoteDeleteRequested = Notification.Name("coreTextNoteDeleteRequested")
     /// DEBUG: `-open-book <titleSubstring>` launch arg — bookshelf opens the
     /// first matching book (userInfo["title"]).

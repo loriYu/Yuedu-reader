@@ -1456,6 +1456,16 @@ struct EditBookSheet: View {
     @Environment(\.presentationMode) var dismiss
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @EnvironmentObject private var store: BookStore
+    @Bindable private var settings = GlobalSettings.shared
+
+    /// 角色胶囊底色；nil 跟随主题次级表面。
+    private var characterTagFill: Color {
+        settings.characterTagFillHex.map { Color(uiColor: AppearanceThemePreset.hex($0)) } ?? DSColor.surfaceTertiary
+    }
+    /// 角色胶囊字色；nil 跟随主题主文字。
+    private var characterTagText: Color {
+        settings.characterTagTextHex.map { Color(uiColor: AppearanceThemePreset.hex($0)) } ?? DSColor.textPrimary
+    }
 
     init(
         book: ReadingBook,
@@ -1585,10 +1595,10 @@ struct EditBookSheet: View {
                                 ForEach(editableCharacters, id: \.self) { name in
                                     Text(name)
                                         .font(DSFont.caption2)
-                                        .foregroundStyle(DSColor.textPrimary)
+                                        .foregroundStyle(characterTagText)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 2)
-                                        .background(DSColor.surfaceTertiary)
+                                        .background(characterTagFill)
                                         .clipShape(Capsule())
                                         .onLongPressGesture { pendingRemoveCharacter = name }
                                         .accessibilityAddTraits(.isButton)
@@ -2007,6 +2017,15 @@ struct BookRow: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = GlobalSettings.shared
 
+    /// 角色胶囊底色；nil 跟随主题次级表面。
+    private var characterTagFill: Color {
+        settings.characterTagFillHex.map { Color(uiColor: AppearanceThemePreset.hex($0)) } ?? DSColor.surfaceTertiary
+    }
+    /// 角色胶囊字色；nil 跟随主题主文字。
+    private var characterTagText: Color {
+        settings.characterTagTextHex.map { Color(uiColor: AppearanceThemePreset.hex($0)) } ?? DSColor.textPrimary
+    }
+
     var body: some View {
         if isEditing {
             // Let List retain its native multi-selection accessibility actions.
@@ -2157,10 +2176,10 @@ struct BookRow: View {
                         ForEach(characterTags, id: \.self) { name in
                             Text(name)
                                 .font(DSFont.caption2)
-                                .foregroundStyle(DSColor.textPrimary)
+                                .foregroundStyle(characterTagText)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 2)
-                                .background(DSColor.surfaceTertiary)
+                                .background(characterTagFill)
                                 .clipShape(Capsule())
                         }
                     }

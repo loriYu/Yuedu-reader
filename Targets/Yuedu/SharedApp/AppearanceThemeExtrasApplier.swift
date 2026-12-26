@@ -169,6 +169,8 @@ extension GlobalSettings {
         snapshot.glassTransparency = interfaceGlassTransparency
         snapshot.glowIntensity = interfaceGlowIntensity
         snapshot.glowColor = interfaceGlowColor
+        snapshot.characterTagFillHex = characterTagFillHex
+        snapshot.characterTagTextHex = characterTagTextHex
         snapshot.glassCards = interfaceGlassCards
         snapshot.bookshelfGridColumnCount = bookshelfGridColumnCount
         snapshot.bookshelfCoverCornerRadius = bookshelfCoverCornerRadius
@@ -229,6 +231,8 @@ extension GlobalSettings {
         // Unconditional, like `cardBackground`: a theme without a glow colour means its
         // glow follows its own accent, not whatever colour the last theme picked.
         interfaceGlowColor = extras.glowColor
+        characterTagFillHex = extras.characterTagFillHex
+        characterTagTextHex = extras.characterTagTextHex
         if let cards = extras.glassCards { interfaceGlassCards = cards }
         if let columns = extras.bookshelfGridColumnCount { bookshelfGridColumnCount = columns }
         if let radius = extras.bookshelfCoverCornerRadius { bookshelfCoverCornerRadius = radius }

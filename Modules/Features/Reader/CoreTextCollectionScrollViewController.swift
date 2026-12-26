@@ -495,6 +495,13 @@ final class CoreTextCollectionScrollViewController: UIViewController, @MainActor
                 self?.requestNoteEdit()
             }
         ))
+        actions.append(UIAction(
+            title: localized("設為角色"),
+            image: UIImage(systemName: "person.crop.circle"),
+            handler: { [weak self] _ in
+                self?.requestSetCharacter()
+            }
+        ))
         if premium.showsAISelectionActions {
             for action in AIReadingAction.selectionMenu(for: selectedText ?? "") {
                 actions.append(aiSelectionAction(action))
@@ -602,6 +609,17 @@ final class CoreTextCollectionScrollViewController: UIViewController, @MainActor
             name: .coreTextReplaceSelectionRequested,
             object: self,
             userInfo: ["request": CoreTextReplaceSelectionRequest(selectedText: selectedText)]
+        )
+        clearSelection()
+    }
+
+    /// 選字選單「設為角色」：把選中的詞寫進當前書的角色元數據，只掛本書。
+    private func requestSetCharacter() {
+        guard let text = selectedText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        NotificationCenter.default.post(
+            name: .coreTextSetCharacterRequested,
+            object: self,
+            userInfo: ["request": CoreTextSetCharacterRequest(selectedText: text)]
         )
         clearSelection()
     }

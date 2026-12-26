@@ -652,6 +652,8 @@ class GlobalSettings {
     static let readerChromeIconsKey = "yd_reader_chrome_icons"
     private static let interfaceGlowIntensityKey = "yd_interface_glow_intensity"
     private static let interfaceGlowColorKey = "yd_interface_glow_color"
+    private static let characterTagFillColorKey = "yd_character_tag_fill_color"
+    private static let characterTagTextColorKey = "yd_character_tag_text_color"
     private static let interfaceFrostedGlassKey = "yd_interface_frosted_glass"
     private static let interfaceGlassTransparencyKey = "yd_interface_glass_transparency"
     /// Key kept at the original `list_sections` spelling: the setting shipped under that
@@ -1787,6 +1789,28 @@ class GlobalSettings {
                 UserDefaults.standard.removeObject(forKey: Self.interfaceGlowColorKey)
             }
             updateActiveThemeExtras { $0.glowColor = interfaceGlowColor }
+        }
+    }
+    /// 0xRRGGBB; nil = follow the theme's secondary surface (bookshelf character tag fill).
+    var characterTagFillHex: UInt32? {
+        didSet {
+            if let characterTagFillHex {
+                UserDefaults.standard.set(Int(characterTagFillHex), forKey: Self.characterTagFillColorKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.characterTagFillColorKey)
+            }
+            updateActiveThemeExtras { $0.characterTagFillHex = characterTagFillHex }
+        }
+    }
+    /// 0xRRGGBB; nil = follow the theme's primary text colour (bookshelf character tag text).
+    var characterTagTextHex: UInt32? {
+        didSet {
+            if let characterTagTextHex {
+                UserDefaults.standard.set(Int(characterTagTextHex), forKey: Self.characterTagTextColorKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.characterTagTextColorKey)
+            }
+            updateActiveThemeExtras { $0.characterTagTextHex = characterTagTextHex }
         }
     }
     /// Whether floating elements blur what is behind them. Off = the solid fill.
@@ -2927,6 +2951,10 @@ class GlobalSettings {
                 ?? Self.defaultInterfaceGlowIntensity
         )
         interfaceGlowColor = (UserDefaults.standard.object(forKey: Self.interfaceGlowColorKey) as? Int)
+            .map { UInt32(clamping: $0) }
+        characterTagFillHex = (UserDefaults.standard.object(forKey: Self.characterTagFillColorKey) as? Int)
+            .map { UInt32(clamping: $0) }
+        characterTagTextHex = (UserDefaults.standard.object(forKey: Self.characterTagTextColorKey) as? Int)
             .map { UInt32(clamping: $0) }
         interfaceFrostedGlass =
             (UserDefaults.standard.object(forKey: Self.interfaceFrostedGlassKey) as? Bool)

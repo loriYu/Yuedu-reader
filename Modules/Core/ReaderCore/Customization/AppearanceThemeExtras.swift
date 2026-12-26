@@ -260,6 +260,11 @@ struct AppearanceThemeExtras: Codable, Hashable, Sendable {
     /// 0xRRGGBB; nil follows the theme's accent.
     var glowColor: UInt32?
 
+    /// 0xRRGGBB; nil = follow the theme's secondary surface (card tag fill).
+    var characterTagFillHex: UInt32?
+    /// 0xRRGGBB; nil = follow the theme's primary text colour (card tag text).
+    var characterTagTextHex: UInt32?
+
     var bookshelfGridColumnCount: Int?
     var bookshelfCoverCornerRadius: Double?
 
@@ -320,6 +325,7 @@ struct AppearanceThemeExtras: Codable, Hashable, Sendable {
             && globalFontPostScript == nil
             && frostedGlass == nil && glassTransparency == nil && glowIntensity == nil
             && glowColor == nil
+            && characterTagFillHex == nil && characterTagTextHex == nil
             && bookshelfGridColumnCount == nil && bookshelfCoverCornerRadius == nil
             && (cardBackground?.isEmpty ?? true)
             && pageBackgrounds?.isEmpty != false

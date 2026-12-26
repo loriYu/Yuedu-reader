@@ -232,6 +232,13 @@ final class BrowserTextInteractionController: NSObject, @preconcurrency UIEditMe
             guard let self, acceptsMenuAction(generation: generation) else { return }
             self.requestNote(self.selection.tappedAnnotation)
         })
+        actions.append(UIAction(title: localized("設為角色"), image: UIImage(systemName: "person.crop.circle")) { [weak self] _ in
+            guard let self, acceptsMenuAction(generation: generation) else { return }
+            guard let text = selection.selectedTextForCopy else { return }
+            afterMenuDismissal {
+                NotificationCenter.default.post(name: .coreTextSetCharacterRequested, object: nil, userInfo: ["request": CoreTextSetCharacterRequest(selectedText: text)])
+            }
+        })
         actions.append(UIAction(title: localized("搜尋書籍"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
             guard let self, acceptsMenuAction(generation: generation) else { return }
             guard let text = selection.selectedTextForCopy else { return }; afterMenuDismissal { [weak self] in self?.onSearch?(text) }

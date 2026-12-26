@@ -2718,6 +2718,10 @@ struct ReaderView: View {
                 scope: sourceURL ?? "global"
             )
         }
+        .onReceive(NotificationCenter.default.publisher(for: .coreTextSetCharacterRequested)) { notification in
+            guard let request = notification.userInfo?["request"] as? CoreTextSetCharacterRequest else { return }
+            store.addCharacter(request.selectedText, bookId: bookId)
+        }
         .onReceive(ReplaceRuleStore.shared.$rules) { _ in refreshAIContentIfVisible() }
         .onChanged(of: settings.textConversion) { _ in refreshAIContentIfVisible() }
         .onChange(of: aiSourceIdentity) { _, _ in

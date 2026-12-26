@@ -70,6 +70,37 @@ struct AppearanceInterfaceEffectsView: View {
                     .dsSectionFooter()
             }
             .interfaceSectionSurface()
+
+            Section {
+                ColorPicker(selection: tagFillBinding, supportsOpacity: false) {
+                    Text(localized("角色膠囊底色"))
+                        .font(DSFont.body)
+                        .foregroundStyle(DSColor.textPrimary)
+                }
+                if settings.characterTagFillHex != nil {
+                    Button {
+                        settings.characterTagFillHex = nil
+                    } label: {
+                        Label(localized("跟隨主題色"), systemImage: "arrow.counterclockwise")
+                    }
+                }
+                ColorPicker(selection: tagTextBinding, supportsOpacity: false) {
+                    Text(localized("角色膠囊字色"))
+                        .font(DSFont.body)
+                        .foregroundStyle(DSColor.textPrimary)
+                }
+                if settings.characterTagTextHex != nil {
+                    Button {
+                        settings.characterTagTextHex = nil
+                    } label: {
+                        Label(localized("跟隨主題色"), systemImage: "arrow.counterclockwise")
+                    }
+                }
+            } footer: {
+                Text(localized("書架卡片上角色標籤的底色與字色；沒選時跟隨主題。"))
+                    .dsSectionFooter()
+            }
+            .interfaceSectionSurface()
         }
         .softScrollEdges()
         .scrollContentBackground(.hidden)
@@ -139,6 +170,26 @@ struct AppearanceInterfaceEffectsView: View {
                     ?? appThemes.glowAccent
             },
             set: { settings.interfaceGlowColor = UIColor($0).rgbHex }
+        )
+    }
+
+    private var tagFillBinding: Binding<Color> {
+        Binding(
+            get: {
+                settings.characterTagFillHex.map { Color(uiColor: AppearanceThemePreset.hex($0)) }
+                    ?? DSColor.surfaceTertiary
+            },
+            set: { settings.characterTagFillHex = UIColor($0).rgbHex }
+        )
+    }
+
+    private var tagTextBinding: Binding<Color> {
+        Binding(
+            get: {
+                settings.characterTagTextHex.map { Color(uiColor: AppearanceThemePreset.hex($0)) }
+                    ?? DSColor.textPrimary
+            },
+            set: { settings.characterTagTextHex = UIColor($0).rgbHex }
         )
     }
 
