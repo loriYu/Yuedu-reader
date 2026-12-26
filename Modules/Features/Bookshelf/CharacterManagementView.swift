@@ -75,12 +75,7 @@ struct CharacterManagementView: View {
         .scrollContentBackground(.hidden)
         .navigationTitle(localized("管理角色"))
         .toolbarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { addMenu }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { editButton }
-        }
+        .toolbar { toolbarContent }
         .environment(\.editMode, $editMode)
         .themedAppSurface(for: .settings)
         .alert(localized("添加角色"), isPresented: $showsAddAlert) {
@@ -95,27 +90,29 @@ struct CharacterManagementView: View {
         }
     }
 
-    private var addMenu: some View {
-        Menu {
-            Button {
-                addNameText = ""
-                showsAddAlert = true
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Menu {
+                Button {
+                    addNameText = ""
+                    showsAddAlert = true
+                } label: {
+                    Label(localized("添加角色"), systemImage: "plus")
+                }
+                Button {
+                    bulkText = ""
+                    showsBulkSheet = true
+                } label: {
+                    Label(localized("批量創建角色"), systemImage: "square.and.pencil")
+                }
             } label: {
-                Label(localized("添加角色"), systemImage: "plus")
+                Image(systemName: "ellipsis.circle")
             }
-            Button {
-                bulkText = ""
-                showsBulkSheet = true
-            } label: {
-                Label(localized("批量創建角色"), systemImage: "square.and.pencil")
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle")
         }
-    }
-
-    private var editButton: some View {
-        EditButton()
+        ToolbarItem(placement: .topBarTrailing) {
+            EditButton()
+        }
     }
 
     private var bulkAddSheet: some View {
