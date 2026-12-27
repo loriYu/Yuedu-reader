@@ -46,6 +46,9 @@ struct ReaderView: View {
     @Bindable var settings = GlobalSettings.shared
     @ObservedObject var subscriptionStore = SubscriptionStore.shared
     @StateObject var readerConfig = ReaderConfig.shared
+    @StateObject private var webDavManager = WebDAVManager.shared
+    @State private var positionSyncing = false
+    @State private var positionSyncAlert: PositionSyncAlert?
     /// The clock/battery readings the bars draw — read, never observed.
     ///
     /// `ClockBatteryModel` used to live here as a `@StateObject`. It publishes `now`
@@ -2358,6 +2361,17 @@ struct ReaderView: View {
             Button(localized("確定"), role: .cancel) { setReaderChromeVisible(true) }
         } message: {
             Text(localized("為避免閱讀進度或書籤錯移，尚未套用新目錄。原有位置資料已保留。請保留原始 TXT，並匯出診斷記錄以供檢查。"))
+        }
+        .alert(
+            positionSyncAlert?.title ?? "",
+            isPresented: Binding(
+                get: { positionSyncAlert != nil },
+                set: { if !$0 { positionSyncAlert = nil } }
+            )
+        ) {
+            Button(localized("確定"), role: .cancel) {}
+        } message: {
+            Text(positionSyncAlert?.message ?? "")
         }
         )
         let lifecycleLayers = AnyView(

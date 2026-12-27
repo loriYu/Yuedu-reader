@@ -60,7 +60,10 @@ extension ReaderView {
             modernTitleButton
         }
         ToolbarItem(placement: .topBarTrailing) {
-            modernCoverButton
+            HStack(spacing: DSLayout.md) {
+                modernSyncButton
+                modernCoverButton
+            }
         }
     }
 
@@ -125,6 +128,60 @@ extension ReaderView {
             if canChangeModernSource {
                 Button(localized("換源")) { showChangeSourceSheet = true }
             }
+        }
+    }
+
+    private var modernSyncButton: some View {
+        Button {
+            syncReadingPosition()
+        } label: {
+            if positionSyncing {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(modernPalette.topIcon)
+            } else {
+                Label(localized("同步進度"), systemImage: "arrow.triangle.2.circlepath")
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(modernPalette.topIcon)
+            }
+        }
+        .disabled(positionSyncing)
+        .accessibilityLabel(localized("同步進度至 WebDAV"))
+        .accessibilityIdentifier("reader_position_sync_button")
+    }
+
+    private func syncReadingPosition() {
+        guard !webDavManager.serverUrl.isEmpty else {
+            positionSyncAlert = PositionSyncAlert(
+                title: localized("設定不完整"),
+                message: localized("請先在備份與同步中設定 WebDAV 伺服器"))
+            return
+        }
+        guard !positionSyncing else { return }
+        positionSyncing = true
+        Task { @MainActor in
+            do {
+                let outcome = try await webDavManager.syncPosition(bookId: bookId.uuidString)
+                positionSyncAlert = Self.alert(for: outcome)
+            } catch {
+                positionSyncAlert = PositionSyncAlert(
+                    title: localized("同步失敗"),
+                    message: error.localizedDescription)
+            }
+            positionSyncing = false
+        }
+    }
+
+    private static func alert(for outcome: PositionSyncOutcome) -> PositionSyncAlert {
+        switch outcome {
+        case .uploadedLocal:
+            return PositionSyncAlert(title: localized("同步完成"), message: localized("進度已上傳至 WebDAV"))
+        case .pulledFromRemote:
+            return PositionSyncAlert(title: localized("同步完成"), message: localized("已從 WebDAV 拉取最新進度"))
+        case .noLocalPosition:
+            return PositionSyncAlert(title: localized("尚無進度"), message: localized("本書還沒有可同步的閱讀進度"))
+        case .versionMismatch:
+            return PositionSyncAlert(title: localized("未覆蓋進度"), message: localized("兩端正文版本不一致，已保留本機進度"))
         }
     }
 

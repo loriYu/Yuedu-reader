@@ -47,6 +47,21 @@ final class JSONFileReadingPositionStore: ReadingPositionStore {
         loadSync(for: bookId)
     }
 
+    /// 单本进度（供 WebDAV 等外部同步读取），保留正文版本号与图片计数标记；无文件返回 nil。
+    func positionItem(for bookId: String) -> ReadingPositionSyncItem? {
+        let url = fileURL(for: bookId)
+        guard FileManager.default.fileExists(atPath: url.path),
+              let saved = try? decoder.decode(StoredPosition.self, from: Data(contentsOf: url)) else { return nil }
+        return ReadingPositionSyncItem(bookId: bookId, saved)
+    }
+
+    /// 单本进度文件的本地保存时间（用作多端新旧比对）；无文件返回 nil。
+    func positionSavedAt(for bookId: String) -> Date? {
+        let url = fileURL(for: bookId)
+        guard let saved = try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date else { return nil }
+        return saved
+    }
+
     func loadSync(for bookId: String) -> CoreTextReadingPosition? {
         let url = fileURL(for: bookId)
         guard FileManager.default.fileExists(atPath: url.path),

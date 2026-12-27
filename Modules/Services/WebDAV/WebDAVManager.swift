@@ -168,6 +168,66 @@ final class WebDAVManager: @MainActor ObservableObject {
         }
     }
 
+    // MARK: - Reading position sync (single book, bidirectional)
+
+    /// 单本进度在本设备与 WebDAV 之间做一次双向同步：先拉远端比对，正文版本一致时按时间新旧
+    /// 决定拉回还是上传；版本不一致则互不覆盖。只触碰这一本的进度文件，不触发全量备份，
+    /// 也不上传其余元数据文件。
+    nonisolated func syncPosition(bookId: String) async throws -> PositionSyncOutcome {
+        let store = JSONFileReadingPositionStore()
+        guard let local = store.positionItem(for: bookId) else {
+            return .noLocalPosition
+        }
+        let remotePath = "/yuedu/positions/\(bookId).json"
+        let localSavedAt = store.positionSavedAt(for: bookId) ?? .distantPast
+
+        let remoteData = try? await getIfPresent(path: remotePath)
+        if let remoteData,
+           let remote = try? JSONDecoder().decode(PositionSyncEnvelope.self, from: remoteData) {
+            let localVersion = local.textVersion ?? ConvertedTextVersions.unstamped
+            let remoteVersion = remote.textVersion ?? ConvertedTextVersions.unstamped
+            guard localVersion == remoteVersion else {
+                AppLogger.sync("position sync: text version mismatch bookId=\(bookId), keep local", level: .notice)
+                return .versionMismatch
+            }
+            if remote.updatedAt > localSavedAt {
+                let item = ReadingPositionSyncItem(
+                    bookId: bookId,
+                    position: CoreTextReadingPosition(
+                        spineIndex: remote.spineIndex,
+                        charOffset: remote.charOffset,
+                        translationOffset: remote.translationOffset),
+                    countsPictures: remote.countsPictures,
+                    textVersion: remote.textVersion)
+                store.applySyncItems([item])
+                AppLogger.sync("position sync: pulled remote bookId=\(bookId)", level: .notice)
+                return .pulledFromRemote
+            }
+        }
+
+        // 本地较新（或远端无/不可读）：上传本地进度。
+        try? await mkcol(path: "/yuedu/positions/")
+        try await putPosition(item: local, path: remotePath)
+        return .uploadedLocal
+    }
+
+    nonisolated private func putPosition(item: ReadingPositionSyncItem, path: String) async throws {
+        let deviceId = Self.deviceId
+        let deviceName = await MainActor.run { UIDevice.current.name }
+        let envelope = PositionSyncEnvelope(
+            id: item.bookId,
+            spineIndex: item.spineIndex,
+            charOffset: item.charOffset,
+            translationOffset: item.translationOffset,
+            countsPictures: item.countsPictures,
+            textVersion: item.textVersion,
+            updatedAt: Date(),
+            deviceId: deviceId,
+            deviceName: deviceName)
+        let data = try JSONEncoder().encode(envelope)
+        try await put(data: data, path: path)
+    }
+
     /// Back up the local data files to WebDAV, along with a manifest.json containing device info.
     ///
     /// File reading strategy:

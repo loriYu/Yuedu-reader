@@ -28,6 +28,16 @@ struct BackupSyncView: View {
                             detail: webDAVDetail
                         )
                     }
+
+                    NavigationLink {
+                        DriveBackupView()
+                    } label: {
+                        syncRow(
+                            icon: "folder.and.arrow.up",
+                            title: localized("原文件網盤"),
+                            detail: localized("備份本地 TXT 正文")
+                        )
+                    }
                 } header: {
                     Text(localized("備份與同步方式"))
                         .foregroundStyle(DSColor.textSecondary)
