@@ -2369,6 +2369,7 @@ struct ReaderView: View {
         } message: {
             Text(positionAlertMessage)
         }
+        )
         let lifecycleLayers = AnyView(
             configuredLayers
                 // 直排 and 橫排 Japanese have a 排版基準 each.
