@@ -46,9 +46,9 @@ struct ReaderView: View {
     @Bindable var settings = GlobalSettings.shared
     @ObservedObject var subscriptionStore = SubscriptionStore.shared
     @StateObject var readerConfig = ReaderConfig.shared
-    @StateObject private var webDavManager = WebDAVManager.shared
-    @State private var positionSyncing = false
-    @State private var positionSyncAlert: PositionSyncAlert?
+    @StateObject var webDavManager = WebDAVManager.shared
+    @State var positionSyncing = false
+    @State var positionSyncAlert: PositionSyncAlert?
     /// The clock/battery readings the bars draw — read, never observed.
     ///
     /// `ClockBatteryModel` used to live here as a `@StateObject`. It publishes `now`
