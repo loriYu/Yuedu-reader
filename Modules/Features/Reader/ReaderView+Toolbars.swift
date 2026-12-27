@@ -60,7 +60,7 @@ extension ReaderView {
             modernTitleButton
         }
         ToolbarItem(placement: .topBarTrailing) {
-            HStack(spacing: DSLayout.md) {
+            HStack(spacing: DSSpacing.md) {
                 modernSyncButton
                 modernCoverButton
             }
