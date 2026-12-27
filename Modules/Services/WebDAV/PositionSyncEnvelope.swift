@@ -28,10 +28,3 @@ enum PositionSyncOutcome: Equatable {
     /// 两端正文版本号不一致，按规则互不覆盖。
     case versionMismatch
 }
-
-/// 阅读器进度同步弹窗内容。
-struct PositionSyncAlert: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-}

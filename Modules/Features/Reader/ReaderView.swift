@@ -48,7 +48,9 @@ struct ReaderView: View {
     @StateObject var readerConfig = ReaderConfig.shared
     @StateObject var webDavManager = WebDAVManager.shared
     @State var positionSyncing = false
-    @State var positionSyncAlert: PositionSyncAlert?
+    @State var showPositionAlert = false
+    @State var positionAlertTitle = ""
+    @State var positionAlertMessage = ""
     /// The clock/battery readings the bars draw — read, never observed.
     ///
     /// `ClockBatteryModel` used to live here as a `@StateObject`. It publishes `now`
@@ -2362,18 +2364,11 @@ struct ReaderView: View {
         } message: {
             Text(localized("為避免閱讀進度或書籤錯移，尚未套用新目錄。原有位置資料已保留。請保留原始 TXT，並匯出診斷記錄以供檢查。"))
         }
-        .alert(
-            positionSyncAlert?.title ?? "",
-            isPresented: Binding(
-                get: { positionSyncAlert != nil },
-                set: { if !$0 { positionSyncAlert = nil } }
-            )
-        ) {
+        .alert(positionAlertTitle, isPresented: $showPositionAlert) {
             Button(localized("確定"), role: .cancel) {}
         } message: {
-            Text(positionSyncAlert?.message ?? "")
+            Text(positionAlertMessage)
         }
-        )
         let lifecycleLayers = AnyView(
             configuredLayers
                 // 直排 and 橫排 Japanese have a 排版基準 each.
