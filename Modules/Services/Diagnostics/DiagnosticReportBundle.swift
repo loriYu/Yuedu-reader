@@ -133,11 +133,17 @@ struct DiagnosticReportBundle: Transferable {
         return formatter
     }()
 
+    /// `app=3.0.3 (1287) [3fb2b52]` — the bracketed SHA identifies the exact commit.
+    private static func versionLine(_ session: DiagnosticSession) -> String {
+        let sha = session.commit.flatMap { $0.isEmpty ? nil : $0 } ?? "?"
+        return "app=\(session.appVersion) (\(session.build)) [\(sha)]"
+    }
+
     func render() -> String {
         var out: [String] = []
 
         out.append("Yuedu Reader diagnostics")
-        out.append("app=\(session.appVersion) (\(session.build))")
+        out.append(Self.versionLine(session))
         out.append("device=\(session.deviceModel)  os=\(session.osVersion)")
         out.append("session=\(session.id.uuidString)  started=\(Self.lineFormatter.string(from: session.startedAt))")
         out.append("exported=\(Self.lineFormatter.string(from: Date()))")
@@ -160,7 +166,7 @@ struct DiagnosticReportBundle: Transferable {
         if !uncleanSessions.isEmpty {
             out.append("previous sessions that ended abnormally: \(uncleanSessions.count)")
             for session in uncleanSessions {
-                out.append("  \(Self.lineFormatter.string(from: session.startedAt))  app=\(session.appVersion) (\(session.build))  device=\(session.deviceModel)")
+                out.append("  \(Self.lineFormatter.string(from: session.startedAt))  \(Self.versionLine(session))  device=\(session.deviceModel)")
             }
         }
         out.append("")

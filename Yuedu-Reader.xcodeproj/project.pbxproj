@@ -580,7 +580,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"${CONFIGURATION}\" = \"Debug\" ]; then\n  GIT_SHA=$(git -C \"$SRCROOT\" rev-parse --short HEAD 2>/dev/null || echo unknown)\n  for PLIST in \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\" \"$BUILT_PRODUCTS_DIR/$INFOPLIST_FOLDER_PATH/Info.plist\"; do\n    if [ -f \"$PLIST\" ]; then\n      /usr/libexec/PlistBuddy -c \"Set :GitCommitSHA $GIT_SHA\" \"$PLIST\" 2>/dev/null || true\n    fi\n  done\nfi\n";
+			shellScript = "GIT_SHA=$(git -C \"$SRCROOT\" rev-parse --short HEAD 2>/dev/null)\nGIT_COUNT=$(git -C \"$SRCROOT\" rev-list --count HEAD 2>/dev/null)\nfor PLIST in \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\" \"$BUILT_PRODUCTS_DIR/$INFOPLIST_FOLDER_PATH/Info.plist\"; do\n  if [ -f \"$PLIST\" ]; then\n    if [ -n \"$GIT_SHA\" ]; then\n      /usr/libexec/PlistBuddy -c \"Set :GitCommitSHA $GIT_SHA\" \"$PLIST\" 2>/dev/null || true\n    fi\n    case \"$GIT_COUNT\" in\n      [0-9]*) /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $GIT_COUNT\" \"$PLIST\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $GIT_COUNT\" \"$PLIST\" 2>/dev/null || true ;;\n    esac\n  fi\ndone\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

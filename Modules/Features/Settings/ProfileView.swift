@@ -38,6 +38,22 @@ struct SettingsView: View {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
 
+    private var buildNumber: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+    }
+
+    private var commitSHA: String? {
+        let sha = Bundle.main.infoDictionary?["GitCommitSHA"] as? String
+        return sha.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// 完整展示串：`3.0.3 (1287) [3fb2b52]`，方括号内为构建提交短 hash，便于对回提交链。
+    private var versionDisplay: String {
+        var parts = ["\(appVersion) (\(buildNumber))"]
+        if let commitSHA { parts.append("[\(commitSHA)]") }
+        return parts.joined(separator: " ")
+    }
+
     private var appearanceThemeName: String {
         gs.appearanceTheme(
             for: colorScheme,
@@ -217,7 +233,7 @@ struct SettingsView: View {
                     Section {
                         NavigationLink {
                             AboutSupportView(
-                                appVersion: appVersion,
+                                appVersion: versionDisplay,
                                 privacyPolicyURL: privacyPolicyURL,
                                 userAgreementURL: userAgreementURL,
                                 sourceCodeURL: sourceCodeURL
@@ -228,7 +244,7 @@ struct SettingsView: View {
                                     .foregroundColor(DSColor.textPrimary)
                                     .labelStyle(IconConsistentLabelStyle())
                                 Spacer(minLength: 12)
-                                Text(appVersion)
+                                Text(versionDisplay)
                                     .font(DSFont.caption)
                                     .foregroundColor(DSColor.textSecondary)
                             }

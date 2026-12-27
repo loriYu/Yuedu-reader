@@ -149,6 +149,9 @@ struct DiagnosticSession: Codable, Sendable, Equatable, Identifiable {
     let startedAt: Date
     let appVersion: String
     let build: String
+    /// Short git SHA embedded at build time ("unknown" when the build lacks git metadata).
+    /// Optional so older `sessions.json` records without this field still decode.
+    let commit: String?
     let osVersion: String
     let deviceModel: String
     var endedCleanly: Bool
@@ -160,6 +163,7 @@ struct DiagnosticSession: Codable, Sendable, Equatable, Identifiable {
             startedAt: Date(),
             appVersion: info?["CFBundleShortVersionString"] as? String ?? "?",
             build: info?["CFBundleVersion"] as? String ?? "?",
+            commit: info?["GitCommitSHA"] as? String,
             osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
             deviceModel: Self.hardwareModel(),
             endedCleanly: false

@@ -20,6 +20,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 完整历史：注入的 build 进度序号来自 `git rev-list --count HEAD`，
+          # 浅克隆(depth=1)只会得到 1，进度序号就失真。
+          fetch-depth: 0
 
       - name: Cache SPM packages and build intermediates
         uses: actions/cache@v4
