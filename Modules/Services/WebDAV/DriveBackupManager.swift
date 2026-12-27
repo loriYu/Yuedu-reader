@@ -109,8 +109,8 @@ final class DriveBackupManager: ObservableObject {
                 continue
             }
             // 远端缺失：确保父目录存在后上传。
-            if let parent = entry.relativePath.components(separatedBy: "/").dropLast().joined(separator: "/"),
-               !parent.isEmpty {
+            let parent = entry.relativePath.components(separatedBy: "/").dropLast().joined(separator: "/")
+            if !parent.isEmpty {
                 try? await drive.mkcol(path: remoteRoot + parent)
             }
             let data = try Data(contentsOf: entry.localURL)

@@ -54,7 +54,7 @@ enum WebDAVListingParser {
                 currentSize = Int64(sizeBuffer.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
             } else if local == "response" {
                 if let href = currentHref,
-                   let relative = Self.relativePath(href: href, basePath: basePath),
+                   let relative = WebDAVListingParser.relativePath(href: href, basePath: basePath),
                    !relative.isEmpty {
                     entries.append(WebDADRemoteEntry(relativePath: relative, size: currentSize ?? 0))
                 }
@@ -64,7 +64,7 @@ enum WebDAVListingParser {
     }
 
     /// 把绝对/编码 href 转成相对 basePath 的路径；目录条目（结尾 "/"）返回 nil。
-    private static func relativePath(href: String, basePath: String) -> String? {
+    fileprivate static func relativePath(href: String, basePath: String) -> String? {
         if href.hasSuffix("/") { return nil }
         guard let decoded = href.removingPercentEncoding else { return nil }
         let base = basePath.hasSuffix("/") ? basePath : basePath + "/"
