@@ -60,10 +60,10 @@ extension ReaderView {
             modernTitleButton
         }
         ToolbarItem(placement: .topBarTrailing) {
-            HStack(spacing: DSSpacing.md) {
-                modernSyncButton
-                modernCoverButton
-            }
+            modernSyncButton
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            modernCoverButton
         }
     }
 
@@ -135,15 +135,19 @@ extension ReaderView {
         Button {
             syncReadingPosition()
         } label: {
-            if positionSyncing {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(modernPalette.topIcon)
-            } else {
-                Label(localized("同步進度"), systemImage: "arrow.triangle.2.circlepath")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(modernPalette.topIcon)
+            Group {
+                if positionSyncing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(modernPalette.topIcon)
+                } else {
+                    Label(localized("同步進度"), systemImage: "arrow.triangle.2.circlepath")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(modernPalette.topIcon)
+                }
             }
+            .frame(width: DSLayout.minimumTapTarget, height: DSLayout.minimumTapTarget)
+            .contentShape(Rectangle())
         }
         .disabled(positionSyncing)
         .accessibilityLabel(localized("同步進度至 WebDAV"))
@@ -152,7 +156,9 @@ extension ReaderView {
 
     private func syncReadingPosition() {
         guard !positionSyncing else { return }
+        AppLogger.sync("reader position sync: tapped bookId=\(bookId.uuidString)", level: .notice)
         guard !webDavManager.serverUrl.isEmpty else {
+            AppLogger.sync("reader position sync: webDAV not configured", level: .notice)
             presentPositionAlert(title: localized("設定不完整"),
                                  message: localized("請先在備份與同步中設定 WebDAV 伺服器"))
             return
@@ -161,9 +167,11 @@ extension ReaderView {
         Task { @MainActor in
             do {
                 let outcome = try await webDavManager.syncPosition(bookId: bookId.uuidString)
+                AppLogger.sync("reader position sync: outcome=\(outcome) bookId=\(bookId.uuidString)", level: .notice)
                 let (title, message) = Self.alertContent(for: outcome)
                 presentPositionAlert(title: title, message: message)
             } catch {
+                AppLogger.sync("reader position sync: failed", error: error, level: .notice)
                 presentPositionAlert(title: localized("同步失敗"), message: error.localizedDescription)
             }
             positionSyncing = false
