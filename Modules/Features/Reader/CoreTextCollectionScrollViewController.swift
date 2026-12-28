@@ -516,6 +516,13 @@ final class CoreTextCollectionScrollViewController: UIViewController, @MainActor
                 self?.requestSetIntro()
             }
         ))
+        actions.append(UIAction(
+            title: localized("設為目錄"),
+            image: UIImage(systemName: "list.bullet.rectangle"),
+            handler: { [weak self] _ in
+                self?.requestSetChapter()
+            }
+        ))
         if premium.showsAISelectionActions {
             for action in AIReadingAction.selectionMenu(for: selectedText ?? "") {
                 actions.append(aiSelectionAction(action))
@@ -656,6 +663,23 @@ final class CoreTextCollectionScrollViewController: UIViewController, @MainActor
             name: .coreTextSetIntroRequested,
             object: self,
             userInfo: ["request": CoreTextSetIntroRequest(selectedText: text)]
+        )
+        clearSelection()
+    }
+
+    /// 選字選單「設為目錄」：把選中文字作為手動目錄條目加入本書，記下所在章節與章內偏移。
+    private func requestSetChapter() {
+        guard let text = selectedText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              let chapter = selectionChapter,
+              let range = currentSelectionRange,
+              range.length > 0
+        else { return }
+        let stored = engine.bookRange(chapter: chapter, range: range)
+        let position = CoreTextReadingPosition(spineIndex: chapter, charOffset: stored?.location ?? 0)
+        NotificationCenter.default.post(
+            name: .coreTextSetChapterRequested,
+            object: self,
+            userInfo: ["request": CoreTextSetChapterRequest(selectedText: text, position: position)]
         )
         clearSelection()
     }

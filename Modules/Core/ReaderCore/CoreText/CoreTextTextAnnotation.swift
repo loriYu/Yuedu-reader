@@ -114,6 +114,12 @@ struct CoreTextSetIntroRequest {
     let selectedText: String
 }
 
+/// 選字選單「設為目錄」：把選中文字作為手動目錄條目加入本書，記下所在章節與章內偏移。
+struct CoreTextSetChapterRequest {
+    let selectedText: String
+    let position: CoreTextReadingPosition
+}
+
 // MARK: - Note Requests
 
 /// 「筆記」選單項目 / 點擊筆記圓圈標記所發出的請求。閱讀器主畫面收到後負責
@@ -165,6 +171,7 @@ extension Notification.Name {
     static let coreTextSetCharacterRequested = Notification.Name("coreTextSetCharacterRequested")
     static let coreTextSetAuthorRequested = Notification.Name("coreTextSetAuthorRequested")
     static let coreTextSetIntroRequested = Notification.Name("coreTextSetIntroRequested")
+    static let coreTextSetChapterRequested = Notification.Name("coreTextSetChapterRequested")
     static let coreTextNoteDeleteRequested = Notification.Name("coreTextNoteDeleteRequested")
     /// DEBUG: `-open-book <titleSubstring>` launch arg — bookshelf opens the
     /// first matching book (userInfo["title"]).

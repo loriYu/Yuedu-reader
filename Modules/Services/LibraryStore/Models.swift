@@ -19,6 +19,20 @@ struct BookChapter: Identifiable, Codable {
     var level: Int = 0  // TOC indentation level (0 = top, 1 = sub-chapter, …)
     var fragment: String? = nil  // EPUB TOC anchor within the spine file (the part after '#')
     var updateTime: String? = nil  // Online books: `OnlineChapterRef.updateTime`, the TOC row's second line
+    /// 長按選字手動加入的目錄條目；引擎切出來的原始章節為 false。
+    var isCustom: Bool = false
+    /// 手動條目在章節內的偏移；原始章節為 nil（跳轉交給目錄錨點解析）。
+    var customOffset: Int? = nil
+}
+
+/// 手動加入的目錄條目（本地 TXT 為主）：記下選中位置所在的章節與章內偏移，
+/// 點進目錄時跳回該位置。只掛本書，存於 `ReadingBook.customChapters`。
+struct CustomChapterEntry: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var spineIndex: Int
+    var charOffset: Int
+    var updateTime: String? = nil
 }
 
 // MARK: - Online Chapter Reference
@@ -394,6 +408,13 @@ struct ReadingBook: Identifiable, Codable {
     /// for the reason `audioPlayMode` gives.
     var sourceIntro: String?
 
+    /// 長按選字手動加入的目錄條目（本地 TXT 為主）；可在目錄面板刪除。Optional and encoded only when present.
+    var customChapters: [CustomChapterEntry]?
+
+    /// 使用者在目錄面板隱藏掉的原始章節序號；僅目錄層隱藏，不改正文切分、不刪正文。
+    /// Optional and encoded only when present.
+    var hiddenChapterIndexes: [Int]?
+
     /// Set on a book read through a module (module ecosystem M5b): its chapters are read by
     /// the module's `reading` rules. Such a book is online with no `bookSourceId`, which
     /// alone would make it a browser import. Optional and encoded only when present, for the
@@ -512,6 +533,8 @@ struct ReadingBook: Identifiable, Codable {
         continueReadingHiddenAt = try c.decodeIfPresent(Date.self, forKey: .continueReadingHiddenAt)
         customIntro = try c.decodeIfPresent(String.self, forKey: .customIntro)
         sourceIntro = try c.decodeIfPresent(String.self, forKey: .sourceIntro)
+        customChapters = try c.decodeIfPresent([CustomChapterEntry].self, forKey: .customChapters)
+        hiddenChapterIndexes = try c.decodeIfPresent([Int].self, forKey: .hiddenChapterIndexes)
         module = try c.decodeIfPresent(ModuleBookReference.self, forKey: .module)
         versionOf = try c.decodeIfPresent(UUID.self, forKey: .versionOf)
         pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)
@@ -534,6 +557,8 @@ struct ReadingBook: Identifiable, Codable {
         case continueReadingHiddenAt
         case customIntro
         case sourceIntro
+        case customChapters
+        case hiddenChapterIndexes
         case module
         case versionOf
         case pinnedAt

@@ -1574,6 +1574,39 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         saveMeta()
     }
 
+    // MARK: 本書手動目錄條目（customChapters）與原始章節隱藏
+
+    /// 追加一個手動目錄條目；空白標題、同章節同偏移的重複項不寫入。只掛本書。
+    func addCustomChapter(title: String, spineIndex: Int, charOffset: Int, bookId: UUID) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var entries = records[idx].customChapters ?? []
+        guard !entries.contains(where: { $0.spineIndex == spineIndex && $0.charOffset == charOffset }) else { return }
+        entries.append(CustomChapterEntry(title: trimmed, spineIndex: spineIndex, charOffset: charOffset))
+        records[idx].customChapters = entries
+        saveMeta()
+    }
+
+    /// 刪除一個手動目錄條目；刪空後清掉字段，保持記錄乾淨。
+    func removeCustomChapter(id: UUID, bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        guard var entries = records[idx].customChapters, !entries.isEmpty else { return }
+        entries.removeAll { $0.id == id }
+        records[idx].customChapters = entries.isEmpty ? nil : entries
+        saveMeta()
+    }
+
+    /// 在目錄層隱藏一個原始章節序號：僅從目錄列表移除，不改正文切分、不刪正文。
+    func hideChapter(index: Int, bookId: UUID) {
+        guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        var hidden = Set(records[idx].hiddenChapterIndexes ?? [])
+        guard !hidden.contains(index) else { return }
+        hidden.insert(index)
+        records[idx].hiddenChapterIndexes = Array(hidden).sorted()
+        saveMeta()
+    }
+
     /// 批量追加角色：去空白、去重、跳过已存在；只挂本书。
     func addCharacters(_ names: [String], bookId: UUID) {
         guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return }

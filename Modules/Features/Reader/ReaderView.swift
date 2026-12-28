@@ -713,6 +713,29 @@ struct ReaderView: View {
     // ── Derived Properties ──
     var book: ReadingBook? { store.readingBook(id: bookId) }
 
+    /// 目錄面板展示條目：先過濾使用者在目錄層隱藏的原始章節，再把長按手動加入的條目拼在末尾。
+    /// 手動條目帶 `isCustom` 與章內偏移，跳轉時直接落到該位置；原始章節仍走目錄錨點解析。
+    private var displayTOCChapters: [BookChapter] {
+        let current = book ?? snapshotBook
+        let hidden = Set(current?.hiddenChapterIndexes ?? [])
+        let base = chapters.compactMap { chapter -> BookChapter? in
+            hidden.contains(chapter.index) ? nil : chapter
+        }
+        let custom = (current?.customChapters ?? []).map { entry -> BookChapter in
+            var entryChapter = BookChapter(
+                index: entry.spineIndex,
+                title: entry.title,
+                content: "",
+                updateTime: entry.updateTime
+            )
+            entryChapter.id = entry.id
+            entryChapter.isCustom = true
+            entryChapter.customOffset = entry.charOffset
+            return entryChapter
+        }
+        return base + custom
+    }
+
     var isEPUB: Bool {
         book?.resolvedPipelineKind == .epub
     }
@@ -2740,6 +2763,17 @@ struct ReaderView: View {
             guard let request = notification.userInfo?["request"] as? CoreTextSetIntroRequest else { return }
             store.setCustomIntro(request.selectedText, for: bookId)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .coreTextSetChapterRequested)) { notification in
+            guard let request = notification.userInfo?["request"] as? CoreTextSetChapterRequest else { return }
+            // 本轮先只支持本地 TXT；EPUB/在线书的章节偏移口径未适配，不写入手動條目。
+            guard isTXT else { return }
+            store.addCustomChapter(
+                title: request.selectedText,
+                spineIndex: request.position.spineIndex,
+                charOffset: request.position.charOffset,
+                bookId: bookId
+            )
+        }
         .onReceive(ReplaceRuleStore.shared.$rules) { _ in refreshAIContentIfVisible() }
         .onChanged(of: settings.textConversion) { _ in refreshAIContentIfVisible() }
         .onChange(of: aiSourceIdentity) { _, _ in
@@ -2973,7 +3007,7 @@ struct ReaderView: View {
         .sheet(isPresented: $showTOC) {
             AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
                 ReaderTOCView(
-                    chapters: chapters.map { chapter in
+                    chapters: displayTOCChapters.map { chapter in
                         var display = chapter
                         display.title = chapter.title.converted(to: settings.textConversion)
                         display.updateTime = chapter.updateTime?.converted(to: settings.textConversion)
@@ -2989,7 +3023,21 @@ struct ReaderView: View {
                     currentIndex: currentChapterIndex,
                     currentChapterID: currentTOCChapterID,
                     uncachedChapterIndexes: tocUncachedChapterIndexes,
-                    onSelectChapter: { jumpToTOCEntry($0) },
+                    onSelectChapter: { chapter in
+                        if chapter.isCustom {
+                            jumpToChapter(chapter.index, charOffset: chapter.customOffset ?? 0)
+                        } else {
+                            jumpToTOCEntry(chapter)
+                        }
+                    },
+                    onDeleteChapter: { chapter in
+                        guard isTXT else { return }
+                        if chapter.isCustom {
+                            store.removeCustomChapter(id: chapter.id, bookId: bookId)
+                        } else {
+                            store.hideChapter(index: chapter.index, bookId: bookId)
+                        }
+                    },
                     isPresented: $showTOC
                 )
             }

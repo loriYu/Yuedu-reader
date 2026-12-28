@@ -104,6 +104,7 @@ private struct VerticalTOCColumn: View {
     let showsPageNumber: Bool
     let isUncached: Bool
     let action: () -> Void
+    var onDelete: (() -> Void)? = nil
 
     var body: some View {
         Button(action: action) {
@@ -158,6 +159,13 @@ private struct VerticalTOCColumn: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(isUncached ? localized("未下載") : "")
+        .contextMenu {
+            if let onDelete {
+                Button(role: .destructive) { onDelete() } label: {
+                    Label(localized("刪除"), systemImage: "trash")
+                }
+            }
+        }
     }
 }
 
@@ -170,6 +178,7 @@ private struct VerticalTOCView: View {
     let uncachedChapterIndexes: Set<Int>
     let order: ChapterListOrder
     let onSelectChapter: (BookChapter) -> Void
+    let onDeleteChapter: ((BookChapter) -> Void)?
 
     @State private var didInitialTOCScroll = false
 
@@ -195,10 +204,12 @@ private struct VerticalTOCView: View {
                             page: pageNumber,
                             isSelected: chapter.id == currentChapterID,
                             showsPageNumber: showsPageNumbers,
-                            isUncached: uncachedChapterIndexes.contains(chapter.index)
-                        ) {
-                            onSelectChapter(chapter)
-                        }
+                            isUncached: uncachedChapterIndexes.contains(chapter.index),
+                            onDelete: onDeleteChapter.map { action in { action(chapter) } },
+                            action: {
+                                onSelectChapter(chapter)
+                            }
+                        )
                         .id(chapter.index)
                     }
                 }
@@ -301,6 +312,8 @@ struct ReaderTOCView: View {
     /// 「共 415 章」 over the list, where no page count is shown.
     var showsChapterCount = false
     let onSelectChapter: (BookChapter) -> Void
+    /// 目錄條目刪除：手動條目物理移除、原始章節僅目錄層隱藏；由呼叫方按 `isCustom` 分流。nil 時不顯示刪除。
+    var onDeleteChapter: ((BookChapter) -> Void)? = nil
 
     @Binding var isPresented: Bool
 
@@ -394,7 +407,8 @@ struct ReaderTOCView: View {
                     onSelectChapter: { chapter in
                         onSelectChapter(chapter)
                         isPresented = false
-                    }
+                    },
+                    onDeleteChapter: onDeleteChapter
                 )
             }
         }
@@ -542,6 +556,13 @@ struct ReaderTOCView: View {
         .accessibilityValue([isLocked ? localized("付費章節") : nil, isUncached ? localized("未下載") : nil]
             .compactMap { $0 }.joined(separator: "，"))
         .accessibilityAddTraits(isCurrent(chapter) ? .isSelected : [])
+        .contextMenu {
+            if let onDeleteChapter {
+                Button(role: .destructive) { onDeleteChapter(chapter) } label: {
+                    Label(localized("刪除"), systemImage: "trash")
+                }
+            }
+        }
         .listRowBackground(
             // Where reading stands: a quiet ground behind the row, inside the list's margins.
             RoundedRectangle(cornerRadius: DSRadius.md, style: .continuous)
