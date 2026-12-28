@@ -151,9 +151,17 @@ jobs:
         if: always()
         run: |
           mkdir -p dsym
-          cp -R build/Build/Products/*-iphoneos/*.dSYM dsym/ 2>/dev/null || true
+          # 递归收集产物目录下所有外置 dSYM（主程序 / 扩展 / Widget）。
+          # 不静默容错：收不到时显式告警，避免崩溃栈无法符号化却无人察觉。
+          find build/Build/Products -type d -name "*.dSYM" -print0 2>/dev/null | while IFS= read -r -d '' dsym; do
+            echo "收集: ${dsym}"
+            cp -R "$dsym" dsym/
+          done
           echo "dSYM 清单:"
           ls -1 dsym
+          if [ -z "$(ls -A dsym)" ]; then
+            echo "::warning::未收集到任何 dSYM 产物，崩溃栈将无法符号化（检查 DEBUG_INFORMATION_FORMAT）"
+          fi
 
       - name: Upload dSYM
         if: always()
