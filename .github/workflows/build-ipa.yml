@@ -78,12 +78,26 @@ jobs:
             -scheme Yuedu-Reader \
             -clonedSourcePackagesDirPath build/SourcePackages
 
+      - name: Resolve Git identity
+        # 版本追溯主路径：checkout 之后 git 已可用，这里先算好短 hash 与提交序号，
+        # 作为编译参数传给 xcodebuild，直接展开进 Info.plist，不依赖编译后脚本现场跑 git。
+        run: |
+          GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null)"
+          GIT_COUNT="$(git rev-list --count HEAD 2>/dev/null)"
+          echo "GIT_COMMIT_SHA=${GIT_SHA}" >> "$GITHUB_ENV"
+          echo "GIT_COUNT=${GIT_COUNT}" >> "$GITHUB_ENV"
+          echo "resolved commit: ${GIT_SHA:-<empty>}, count: ${GIT_COUNT:-<empty>}"
+
       - name: Build (unsigned)
         continue-on-error: true
         env:
           CONFIGURATION: ${{ inputs.configuration || 'Release' }}
         run: |
           set -o pipefail
+          IDENTITY_ARGS=()
+          [ -n "$GIT_COMMIT_SHA" ] && IDENTITY_ARGS+=(GIT_COMMIT_SHA="$GIT_COMMIT_SHA")
+          [ -n "$GIT_COUNT" ] && IDENTITY_ARGS+=(CURRENT_PROJECT_VERSION="$GIT_COUNT")
+          echo "identity args: ${IDENTITY_ARGS[*]:-<none>}"
           xcodebuild \
             -project Yuedu-Reader.xcodeproj \
             -scheme Yuedu-Reader \
@@ -99,6 +113,7 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
+            "${IDENTITY_ARGS[@]}" \
             build 2>&1 | tee build.log
 
       - name: Strip main binary
