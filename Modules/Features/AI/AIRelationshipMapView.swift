@@ -108,39 +108,52 @@ struct AIRelationshipMapView: View {
             let size = proxy.size
             let middle = CGPoint(x: size.width / 2, y: size.height / 2)
             let radius = max(0, min(size.width, size.height) / 2 - DSLayout.relationshipNodeInset)
-            let points = neighbors.indices.map { index -> CGPoint in
-                let angle = 2 * Double.pi * Double(index) / Double(max(neighbors.count, 1)) - Double.pi / 2
-                return CGPoint(x: middle.x + radius * cos(angle), y: middle.y + radius * sin(angle))
-            }
+            let points = neighborPoints(neighbors: neighbors, middle: middle, radius: radius)
             ZStack {
-                Path { path in
-                    for point in points { path.move(to: middle); path.addLine(to: point) }
-                }
-                .stroke(DSColor.separator, lineWidth: DSLayout.relationshipLineWidth)
-                .accessibilityHidden(true)
+                ringLinks(points: points, middle: middle)
                 ForEach(Array(neighbors.enumerated()), id: \.element.id) { index, neighbor in
-                    Button { recenter(neighbor.node.id) } label: {
-                        VStack(spacing: 0) {
-                            node(neighbor.node.name, emphasized: false)
-                            // The relation sits under the name, away from the crowded centre.
-                            Text(neighbor.relations[0].text)
-                                .font(DSFont.caption2)
-                                .foregroundStyle(DSColor.textSecondary)
-                                .lineLimit(1)
-                                .frame(maxWidth: DSLayout.relationshipLabelWidth)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .position(points[index])
-                    .accessibilityLabel(neighbor.node.name)
-                    .accessibilityValue(neighbor.relations.map(\.text).joined(separator: "；"))
-                    .accessibilityHint(localized("改看這個人物的關係"))
+                    neighborButton(neighbor: neighbor, position: points[index])
                 }
                 node(center.name, emphasized: true)
                     .position(middle)
                     .accessibilityAddTraits(.isHeader)
             }
         }
+    }
+
+    private func neighborPoints(neighbors: [AIRelationshipGraph.Neighbor], middle: CGPoint, radius: CGFloat) -> [CGPoint] {
+        let r = Double(radius)
+        return neighbors.indices.map { index -> CGPoint in
+            let angle = 2 * Double.pi * Double(index) / Double(max(neighbors.count, 1)) - Double.pi / 2
+            return CGPoint(x: middle.x + CGFloat(r * cos(angle)), y: middle.y + CGFloat(r * sin(angle)))
+        }
+    }
+
+    private func ringLinks(points: [CGPoint], middle: CGPoint) -> some View {
+        Path { path in
+            for point in points { path.move(to: middle); path.addLine(to: point) }
+        }
+        .stroke(DSColor.separator, lineWidth: DSLayout.relationshipLineWidth)
+        .accessibilityHidden(true)
+    }
+
+    private func neighborButton(neighbor: AIRelationshipGraph.Neighbor, position: CGPoint) -> some View {
+        Button { recenter(neighbor.node.id) } label: {
+            VStack(spacing: 0) {
+                node(neighbor.node.name, emphasized: false)
+                // The relation sits under the name, away from the crowded centre.
+                Text(neighbor.relations[0].text)
+                    .font(DSFont.caption2)
+                    .foregroundStyle(DSColor.textSecondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: DSLayout.relationshipLabelWidth)
+            }
+        }
+        .buttonStyle(.plain)
+        .position(position)
+        .accessibilityLabel(neighbor.node.name)
+        .accessibilityValue(neighbor.relations.map(\.text).joined(separator: "；"))
+        .accessibilityHint(localized("改看這個人物的關係"))
     }
 
     private func node(_ name: String, emphasized: Bool) -> some View {
