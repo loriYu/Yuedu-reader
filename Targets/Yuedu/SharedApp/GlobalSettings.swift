@@ -2312,6 +2312,50 @@ class GlobalSettings {
         }
     }
 
+    /// Paragraph-boundary pause, in milliseconds, split across the decoder's leading/trailing
+    /// air and the engine's boundary delay. 0 means consecutive chunks play back to back.
+    static let ttsParagraphGapRange = 0...600
+    static let ttsParagraphGapStep = 50
+    private static let ttsParagraphGapKey = "yd_tts_paragraph_gap_ms"
+    var ttsParagraphGapMs: Int {
+        didSet {
+            let range = Self.ttsParagraphGapRange
+            let bounded = min(range.upperBound, max(range.lowerBound, ttsParagraphGapMs))
+            if ttsParagraphGapMs != bounded {
+                ttsParagraphGapMs = bounded
+            } else {
+                UserDefaults.standard.set(bounded, forKey: Self.ttsParagraphGapKey)
+            }
+        }
+    }
+
+    /// On-disk store for already-synthesized network-TTS segments, so a replay or a
+    /// reopened chapter reads from disk instead of re-downloading. Its own independent
+    /// size cap — not folded into the global cache limit — evicted LRU.
+    static let ttsAudioCacheLimitOptionsMB = [512, 1024, 2048, 5120]
+    static let ttsAudioCacheLimitDefaultMB = 1024
+    private static let ttsAudioCacheLimitKey = "yd_tts_audio_cache_limit_mb"
+    var ttsAudioCacheLimitMB: Int {
+        didSet {
+            let bounded = Self.ttsAudioCacheLimitOptionsMB.contains(ttsAudioCacheLimitMB)
+                ? ttsAudioCacheLimitMB : Self.ttsAudioCacheLimitDefaultMB
+            if ttsAudioCacheLimitMB != bounded {
+                ttsAudioCacheLimitMB = bounded
+            } else {
+                UserDefaults.standard.set(bounded, forKey: Self.ttsAudioCacheLimitKey)
+            }
+        }
+    }
+
+    /// On Wi-Fi (or wired, non-expensive, non-constrained) widen the download concurrency
+    /// and preload window to cache more ahead; on cellular the configured conservative
+    /// concurrency/window are kept. Disk writes of already-downloaded segments still
+    /// happen either way.
+    private static let ttsWiFiMoreCacheKey = "yd_tts_wifi_more_cache"
+    var ttsWiFiMoreCacheEnabled: Bool {
+        didSet { UserDefaults.standard.set(ttsWiFiMoreCacheEnabled, forKey: Self.ttsWiFiMoreCacheKey) }
+    }
+
     var edgeTtsVoiceID: String {
         didSet { UserDefaults.standard.set(edgeTtsVoiceID, forKey: "yd_edge_tts_voice_id") }
     }
@@ -3057,6 +3101,15 @@ class GlobalSettings {
         ttsPreloadWindow = min(15, max(3,
             (UserDefaults.standard.object(forKey: Self.ttsPreloadWindowKey) as? Int) ?? 8
         ))
+        ttsParagraphGapMs = min(600, max(0,
+            (UserDefaults.standard.object(forKey: Self.ttsParagraphGapKey) as? Int) ?? 400
+        ))
+        ttsAudioCacheLimitMB =
+            (UserDefaults.standard.object(forKey: Self.ttsAudioCacheLimitKey) as? Int)
+                .flatMap { Self.ttsAudioCacheLimitOptionsMB.contains($0) ? $0 : nil }
+                ?? Self.ttsAudioCacheLimitDefaultMB
+        ttsWiFiMoreCacheEnabled =
+            UserDefaults.standard.object(forKey: Self.ttsWiFiMoreCacheKey) as? Bool ?? true
         ttsKeepsScreenAwake = UserDefaults.standard.bool(forKey: Self.ttsKeepsScreenAwakeKey)
         ttsSystemVoiceIdentifiers =
             (UserDefaults.standard.dictionary(forKey: Self.ttsSystemVoiceIdentifiersKey)

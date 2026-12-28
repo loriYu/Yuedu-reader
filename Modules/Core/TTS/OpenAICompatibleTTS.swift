@@ -105,6 +105,10 @@ final class OpenAICompatibleTTSAudioProvider: TTSAudioProvider {
     let delivery: TTSDelivery?
     var displayName: String { localized(configuration.service.displayNameKey) }
 
+    var cacheIdentity: String {
+        "openai|\(configuration.service.rawValue)|\(voice)|\(delivery?.cacheSignature ?? "n")"
+    }
+
     init(configuration: OpenAICompatibleTTSConfiguration, voice: String, delivery: TTSDelivery? = nil) {
         self.configuration = configuration
         self.voice = voice
@@ -129,7 +133,7 @@ final class OpenAICompatibleTTSAudioProvider: TTSAudioProvider {
                     ["role": "user", "content": instructions],
                     ["role": "assistant", "content": text],
                 ],
-                "audio": ["format": "wav", "voice": voice],
+                "audio": ["format": "mp3", "voice": voice],
             ]
         default:
             request.setValue("Bearer \(configuration.key)", forHTTPHeaderField: "Authorization")
@@ -157,7 +161,7 @@ final class OpenAICompatibleTTSAudioProvider: TTSAudioProvider {
         return audio
     }
 
-    /// `choices[0].message.audio.data`, base64 WAV.
+    /// `choices[0].message.audio.data`, base64 audio (mp3 as requested in the body).
     static func miMoAudio(from data: Data) throws -> Data {
         struct Response: Decodable {
             struct Choice: Decodable {

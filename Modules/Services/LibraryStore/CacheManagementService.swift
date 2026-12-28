@@ -436,8 +436,10 @@ extension CacheManagementService {
                 }
             }
         }
-        // Saved network covers and synthesized audio: one candidate per file.
-        for root in [roots.networkCovers, roots.ttsAudio] {
+        // Saved network covers: one candidate per file.
+        // TTS audio runs its own independent size cap (TTSAudioDiskCache), so it is kept
+        // out of the global LRU; it is still listed and manually clearable below.
+        for root in [roots.networkCovers] {
             for file in children(of: root) {
                 if let candidate = candidate(for: [file]) { candidates.append(candidate) }
             }

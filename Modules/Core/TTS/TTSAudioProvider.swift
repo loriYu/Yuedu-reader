@@ -291,6 +291,9 @@ enum TTSAudioPayload {
 /// concurrently, several segments at a time. Providers hold only immutable configuration.
 protocol TTSAudioProvider: AnyObject, Sendable {
     var displayName: String { get }
+    /// Stable fingerprint for the on-disk audio cache: pins the service, voice/source and
+    /// delivery, so a swapped voice or mood never reuses stale audio.
+    var cacheIdentity: String { get }
     func audioData(for text: String, title: String, rate: Float) async throws -> Data
 }
 
@@ -529,6 +532,10 @@ final class CustomHTTPProvider: TTSAudioProvider {
     private var instructValue: String { CloudTTSInstructions.text(for: delivery) }
 
     var displayName: String { overrideSource?.name ?? "網路語音" }
+
+    var cacheIdentity: String {
+        "http|\(overrideSource?.id ?? "global")|\(delivery?.cacheSignature ?? "n")"
+    }
 
     static func buildURL(template: String, text: String, title: String, rate: Float, delivery: TTSDelivery? = nil) -> URL? {
         let provider = CustomHTTPProvider(delivery: delivery)

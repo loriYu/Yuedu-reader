@@ -175,6 +175,7 @@ final class TTSParagraphGapMeasurementTests: XCTestCase {
 /// fixture server: the engine path from the provider's answer onward is the same.
 private final class ToneProvider: TTSAudioProvider, Sendable {
     let displayName = "Tone fixture"
+    let cacheIdentity = "tone-fixture"
     let latencyMs: Int
     let alternateFormats: Bool
     init(latencyMs: Int, alternateFormats: Bool = false) {

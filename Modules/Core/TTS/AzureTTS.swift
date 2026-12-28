@@ -214,6 +214,10 @@ final class AzureTTSAudioProvider: TTSAudioProvider {
 
     var displayName: String { localized("Azure 語音") }
 
+    var cacheIdentity: String {
+        "azure|\(configuration.region)|\(voice.shortName)#\(voice.role ?? "")|\(delivery?.cacheSignature ?? "n")"
+    }
+
     init(
         configuration: AzureTTSConfiguration,
         voice: AzureTTSVoiceRef,

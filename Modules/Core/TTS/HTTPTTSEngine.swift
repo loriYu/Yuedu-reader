@@ -109,7 +109,19 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     // Buffer this many segments ahead of the audible one. Bounded below by the active
     // concurrency so every download slot still has a lookahead target.
     private var preloadWindow: Int {
-        max(GlobalSettings.shared.ttsPreloadWindow, maxConcurrentDownloads + 2)
+        let base = GlobalSettings.shared.ttsPreloadWindow
+        let desired = wifiCacheBoost
+            ? min(GlobalSettings.ttsPreloadWindowRange.upperBound, base + 4)
+            : base
+        return max(desired, maxConcurrentDownloads + 2)
+    }
+
+    /// Wi-Fi (or wired, non-expensive, non-constrained) with the setting enabled: widen the
+    /// concurrency and lookahead to cache more ahead. Cellular keeps the configured
+    /// conservative values. Already-downloaded segments still persist to disk either way.
+    private var wifiCacheBoost: Bool {
+        GlobalSettings.shared.ttsWiFiMoreCacheEnabled
+            && NetworkPathMonitor.shared.allowsBackgroundWork
     }
     // Retain the current segment and this many earlier ones so a replay of the previous
     // chunk does not have to re-download; anything further back is evicted from memory.
@@ -122,9 +134,23 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
     // the stall window, at the cost of one request per chunk.
     private let targetChunkLength = 200
 
-    /// 段间停顿（秒）。MiMo 等 HTTP 语音按固定字数切块并「无缝排队」，导致上一段刚读完
-    /// 下一段立刻接上；系统语音在标点处自带停顿，这里只补块与块之间的静默。
-    private let paragraphGapSeconds: TimeInterval = 0.1
+    /// 段间停顿总时长（毫秒，来自设置）。拆成三段：解码器头部气口 25%、尾部气口 50%、
+    /// 引擎边界额外延迟 25%。0 表示两块背靠背无缝接上。
+    private var paragraphGapMilliseconds: Int {
+        GlobalSettings.shared.ttsParagraphGapMs
+    }
+    /// 引擎在两块之间额外等待的秒数（段间停顿的 25%）。MiMo 等 HTTP 语音按固定字数
+    /// 切块并「无缝排队」，这里补块与块之间的静默；系统语音在标点处自带停顿。
+    private var paragraphGapSeconds: TimeInterval {
+        TimeInterval(paragraphGapMilliseconds) * 0.25 / 1000
+    }
+    /// 解码器为合成 WAV 首尾保留的气口：头部 25%、尾部 50%。
+    private var chunkLeadingSilence: TimeInterval {
+        TimeInterval(paragraphGapMilliseconds) * 0.25 / 1000
+    }
+    private var chunkTrailingSilence: TimeInterval {
+        TimeInterval(paragraphGapMilliseconds) * 0.50 / 1000
+    }
 
     init(audioProvider: TTSAudioProvider? = nil) {
         self.injectedAudioProvider = audioProvider
@@ -164,7 +190,10 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         } else {
             resetPlaybackState()
             // Snapshot per narration unit; changing settings never cancels audible work.
-            maxConcurrentDownloads = GlobalSettings.shared.ttsPreSynthesisConcurrency
+            let baseConcurrency = GlobalSettings.shared.ttsPreSynthesisConcurrency
+            maxConcurrentDownloads = wifiCacheBoost
+                ? min(GlobalSettings.ttsPreSynthesisConcurrencyRange.upperBound, baseConcurrency + 2)
+                : baseConcurrency
             do {
                 // Capture the voice for this narration unit so queued preloads cannot change
                 // voice when the settings screen edits the selection mid-request.
@@ -721,6 +750,20 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         }
     }
 
+    /// On-disk audio cache key for one segment: provider identity + rate + text.
+    private func audioCacheKey(index: Int, provider: TTSAudioProvider, rate: Float) -> String {
+        TTSAudioDiskCache.fingerprint(
+            providerIdentity: provider.cacheIdentity,
+            rate: rate,
+            text: speechChunks[index]
+        )
+    }
+
+    private func cachedAudio(index: Int, provider: TTSAudioProvider, rate: Float) -> Data? {
+        guard speechChunks.indices.contains(index) else { return nil }
+        return TTSAudioDiskCache.shared.data(forKey: audioCacheKey(index: index, provider: provider, rate: rate))
+    }
+
     private func downloadChunk(at index: Int, token: UUID, priority: DownloadPriority) {
         guard token == playbackToken, index < segments.count else { return }
         if audioCache[index] != nil { return }
@@ -746,6 +789,24 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         let title = lastTitle
         let rate = lastRate
         let audioProvider = provider(forSegmentAt: index)
+
+        // Disk cache hit: reuse persisted audio instead of re-downloading. Direct chapter
+        // recordings are never stored, so a hit here is always a synthesized segment.
+        if trimsSilence, let cached = cachedAudio(index: index, provider: audioProvider, rate: rate) {
+            audioCache[index] = cached
+            failedPreloads.remove(index)
+            ttsLog("[TTS][HTTPEngine] disk cache hit index=\(index) bytes=\(cached.count)")
+            if priority == .current, currentIndex == index,
+               audioPlayer?.isPlaying != true, !isPaused {
+                pendingPlaybackIndex = nil
+                playChunk(at: index, token: token)
+            } else {
+                if index == currentIndex + 1 { enqueueNextIfReady() }
+                startPreloading(token: token)
+            }
+            return
+        }
+
         ttsLog("[TTS][HTTPEngine] provider request start index=\(index) provider=\(audioProvider.displayName) priority=\(priority) textCount=\(chunkText.count)")
         let task = Task { [weak self, audioProvider] in
             guard let self else { return }
@@ -862,6 +923,13 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         let isPendingPlayback = pendingPlaybackIndex == index && currentIndex == index
         audioCache[index] = data
         failedPreloads.remove(index)
+
+        // Persist synthesized audio for a later replay or reopened chapter. Direct chapter
+        // recordings are fetched by link, not synthesized, and are skipped.
+        if trimsSilence, speechChunks.indices.contains(index) {
+            let provider = provider(forSegmentAt: index)
+            TTSAudioDiskCache.shared.store(data, forKey: audioCacheKey(index: index, provider: provider, rate: lastRate))
+        }
         let downloadMs = Int(Date().timeIntervalSince(startedAt) * 1000)
         ttsDiag("[TTS][HTTPEngine] provider result success", context: [
             "index": index,
@@ -899,7 +967,9 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
               let player = audioPlayer, player.isPlaying,
               let data = audioCache[next] else { return }
         do {
-            if try player.enqueue(data: data, trimsSilence: trimsSilence) {
+            if try player.enqueue(data: data, trimsSilence: trimsSilence,
+                                   leadingSilence: chunkLeadingSilence,
+                                   trailingSilence: chunkTrailingSilence) {
                 queuedPlayerIndex = next
                 ttsLog("[TTS][HTTPEngine] queued gapless index=\(next)")
             }
@@ -1007,7 +1077,9 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
 
             let player = audioPlayer ?? TTSChunkAudioPlayer()
             player.delegate = self
-            try player.load(data: data, trimsSilence: trimsSilence)
+            try player.load(data: data, trimsSilence: trimsSilence,
+                            leadingSilence: chunkLeadingSilence,
+                            trailingSilence: chunkTrailingSilence)
             player.rate = clientPlaybackRate
             audioPlayer = player
             loadedPlayerIndex = index
@@ -1046,7 +1118,9 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
 
             let player = audioPlayer ?? TTSChunkAudioPlayer()
             player.delegate = self
-            try player.load(data: data, trimsSilence: trimsSilence)
+            try player.load(data: data, trimsSilence: trimsSilence,
+                            leadingSilence: chunkLeadingSilence,
+                            trailingSilence: chunkTrailingSilence)
             player.rate = clientPlaybackRate
             player.currentTime = min(max(0, time), max(0, player.duration - 0.05))
             audioPlayer = player

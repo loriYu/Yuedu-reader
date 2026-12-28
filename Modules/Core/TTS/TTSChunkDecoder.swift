@@ -36,8 +36,10 @@ final class TTSChunkDecoder {
     /// 線上語音 measured 170 ms before and 600 ms after each paragraph (FB-23, 2026-11-17),
     /// ~770 ms of dead air at every paragraph boundary once clips play back to back. The
     /// maintainer chose a ~300 ms boundary: about what the system voice leaves (5 + 200 ms).
-    static let keptLeadingSilence: TimeInterval = 0.1
-    static let keptTrailingSilence: TimeInterval = 0.2
+    static let defaultLeadingSilence: TimeInterval = 0.1
+    static let defaultTrailingSilence: TimeInterval = 0.2
+    private let leadingSilence: TimeInterval
+    private let trailingSilence: TimeInterval
     /// -40 dBFS. Edge's padding reads at the MP3 noise floor, far below this; speech onsets
     /// rise through it within a few milliseconds.
     static let silenceThreshold: Float = 0.01
@@ -46,16 +48,25 @@ final class TTSChunkDecoder {
     private static let trailingScanWindow: TimeInterval = 2
 
     /// `trimsSilence` cuts the clip's leading and trailing silence down to
-    /// `keptLeadingSilence` / `keptTrailingSilence`. Synthesized speech only: direct chapter
+    /// `leadingSilence` / `trailingSilence`. Synthesized speech only: direct chapter
     /// audio is a recording, possibly an hour long, and is played exactly as served.
-    convenience init(data: Data, trimsSilence: Bool) throws {
-        try self.init(data: data)
+    convenience init(
+        data: Data,
+        trimsSilence: Bool,
+        leadingSilence: TimeInterval = Self.defaultLeadingSilence,
+        trailingSilence: TimeInterval = Self.defaultTrailingSilence
+    ) throws {
+        try self.init(data: data, leadingSilence: leadingSilence, trailingSilence: trailingSilence)
         if trimsSilence {
             try SourcePerfTrace.span("tts.trimSilence", thresholdMs: 5) { try trimSilence() }
         }
     }
 
-    init(data: Data) throws {
+    init(
+        data: Data,
+        leadingSilence: TimeInterval = Self.defaultLeadingSilence,
+        trailingSilence: TimeInterval = Self.defaultTrailingSilence
+    ) throws {
         let source = Source(data: data)
         var fileID: AudioFileID?
         var status = AudioFileOpenWithCallbacks(
@@ -110,6 +121,8 @@ final class TTSChunkDecoder {
         self.source = source
         self.audioFile = fileID
         self.extAudioFile = extFile
+        self.leadingSilence = leadingSilence
+        self.trailingSilence = trailingSilence
     }
 
     deinit {
@@ -184,8 +197,8 @@ final class TTSChunkDecoder {
         }
         let sourceEnd = cursor
 
-        let start = max(0, firstAudible - AVAudioFramePosition(Self.keptLeadingSilence * rate))
-        let end = lastAudible.map { min(sourceEnd, $0 + 1 + AVAudioFramePosition(Self.keptTrailingSilence * rate)) }
+        let start = max(0, firstAudible - AVAudioFramePosition(self.leadingSilence * rate))
+        let end = lastAudible.map { min(sourceEnd, $0 + 1 + AVAudioFramePosition(self.trailingSilence * rate)) }
             ?? sourceEnd
         windowStart = start
         windowEnd = end

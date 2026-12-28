@@ -54,6 +54,10 @@ struct TTSSettingsView: View {
         Set(filteredSources.map(\.id))
     }
 
+    private static func cacheSizeLabel(_ mb: Int) -> String {
+        mb >= 1024 ? String(format: "%d GB", mb / 1024) : String(format: "%d MB", mb)
+    }
+
     var body: some View {
         Group {
             if isPushed {
@@ -257,6 +261,42 @@ struct TTSSettingsView: View {
                 .accessibilityIdentifier("tts_preload_window")
             } footer: {
                 Text(localized("提前緩衝的語音段數。網路較慢時調大可減少斷檔，代價是多佔一些記憶體，下次開始朗讀時生效。"))
+                    .dsSectionFooter()
+            }
+            .interfaceSectionSurface()
+
+            Section {
+                Picker(localized("段間停頓"), selection: $gs.ttsParagraphGapMs) {
+                    ForEach(Array(stride(from: GlobalSettings.ttsParagraphGapRange.lowerBound,
+                                         through: GlobalSettings.ttsParagraphGapRange.upperBound,
+                                         by: GlobalSettings.ttsParagraphGapStep)), id: \.self) { ms in
+                        Text("\(ms) \(localized("毫秒"))").tag(ms)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("tts_paragraph_gap")
+            } footer: {
+                Text(localized("兩段語音之間的停頓長度，數值越大兩段之間留白越久；0 表示兩段緊貼。僅影響網路語音，下次開始朗讀時生效。"))
+                    .dsSectionFooter()
+            }
+            .interfaceSectionSurface()
+
+            Section {
+                Picker(localized("快取容量上限"), selection: $gs.ttsAudioCacheLimitMB) {
+                    ForEach(GlobalSettings.ttsAudioCacheLimitOptionsMB, id: \.self) { mb in
+                        Text(Self.cacheSizeLabel(mb)).tag(mb)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("tts_audio_cache_limit")
+
+                Toggle(localized("WiFi 下多緩衝"), isOn: $gs.ttsWiFiMoreCacheEnabled)
+                    .accessibilityIdentifier("tts_wifi_more_cache")
+            } header: {
+                Text(localized("音訊快取"))
+                    .foregroundStyle(DSColor.textSecondary)
+            } footer: {
+                Text(localized("已合成的語音會存到本地，再次閱讀時直接讀取、不再重新下載。容量用滿後自動刪除最久未聽的段落。開啟後，WiFi 下自動放大同時合成數與提前緩衝段數；行動網路下保持原本的保守設定。"))
                     .dsSectionFooter()
             }
             .interfaceSectionSurface()

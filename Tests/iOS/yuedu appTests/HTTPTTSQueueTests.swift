@@ -130,6 +130,7 @@ final class HTTPTTSQueueTests: XCTestCase {
 
 private actor QueueProbeProvider: TTSAudioProvider {
     nonisolated let displayName = "Queue probe"
+    nonisolated let cacheIdentity = "queue-probe"
     private let failure: Error?
     private let holdAll: Bool
     private let onRequest: @Sendable (String) -> Void

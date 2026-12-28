@@ -11,6 +11,10 @@ final class EdgeTTSAudioProvider: TTSAudioProvider, Sendable {
     private let transport: any EdgeTTSTransport
     var displayName: String { localized("微軟線上語音") }
 
+    var cacheIdentity: String {
+        "edge|\(voice.id)|\(delivery?.cacheSignature ?? "n")"
+    }
+
     init(
         voice: EdgeTTSVoice,
         delivery: TTSDelivery? = nil,

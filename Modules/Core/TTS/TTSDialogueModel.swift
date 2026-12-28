@@ -42,6 +42,11 @@ struct TTSDelivery: Codable, Equatable, Hashable, Sendable {
         emotion == .neutral && (instruct?.isEmpty ?? true)
     }
 
+    /// Stable fingerprint fragment for the on-disk audio cache: pins how the line is acted.
+    var cacheSignature: String {
+        "e\(emotion.rawValue)i\(intensity)|\(instruct ?? "")|\(persona ?? "")"
+    }
+
     /// The emotion in words, for instruction-following voices and `{{emotion}}`.
     var emotionDescription: String {
         let strength: String

@@ -136,10 +136,10 @@ struct TTSChunkAudioPlayerTests {
         let rate = whole.processingFormat.sampleRate
         let first = try #require(full.firstIndex { abs($0) > threshold })
         let last = try #require(full.lastIndex { abs($0) > threshold })
-        let lead = max(0, first - Int(TTSChunkDecoder.keptLeadingSilence * rate))
+        let lead = max(0, first - Int(TTSChunkDecoder.defaultLeadingSilence * rate))
         // The speech itself survives sample for sample.
         #expect(Array(kept[(first - lead)...(last - lead)]) == Array(full[first...last]))
-        #expect(kept.count == (last - lead + 1) + Int(TTSChunkDecoder.keptTrailingSilence * rate))
+        #expect(kept.count == (last - lead + 1) + Int(TTSChunkDecoder.defaultTrailingSilence * rate))
         // A seek counts from the trimmed start.
         try trimmed.seek(toFrame: 0)
         let again = try #require(try trimmed.read(frameCapacity: 16))
