@@ -518,6 +518,20 @@ final class CoreTextPageView: UIView, UIGestureRecognizerDelegate, @MainActor UI
                 self?.requestSetCharacter()
             }
         ))
+        actions.append(UIAction(
+            title: localized("設為作者"),
+            image: UIImage(systemName: "person"),
+            handler: { [weak self] _ in
+                self?.requestSetAuthor()
+            }
+        ))
+        actions.append(UIAction(
+            title: localized("設為簡介"),
+            image: UIImage(systemName: "text.badge.plus"),
+            handler: { [weak self] _ in
+                self?.requestSetIntro()
+            }
+        ))
 
         if premium.showsAISelectionActions {
             for action in AIReadingAction.selectionMenu(for: interactor.selectedTextForCopy ?? "") {
@@ -1433,6 +1447,28 @@ final class CoreTextPageView: UIView, UIGestureRecognizerDelegate, @MainActor UI
             name: .coreTextSetCharacterRequested,
             object: self,
             userInfo: ["request": CoreTextSetCharacterRequest(selectedText: text)]
+        )
+        clearSelection()
+    }
+
+    /// 選字選單「設為作者」：覆寫當前書作者，只掛本書。
+    private func requestSetAuthor() {
+        guard let text = interactor.selectedTextForCopy?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        NotificationCenter.default.post(
+            name: .coreTextSetAuthorRequested,
+            object: self,
+            userInfo: ["request": CoreTextSetAuthorRequest(selectedText: text)]
+        )
+        clearSelection()
+    }
+
+    /// 選字選單「設為簡介」：覆寫當前書手寫簡介，只掛本書。
+    private func requestSetIntro() {
+        guard let text = interactor.selectedTextForCopy?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        NotificationCenter.default.post(
+            name: .coreTextSetIntroRequested,
+            object: self,
+            userInfo: ["request": CoreTextSetIntroRequest(selectedText: text)]
         )
         clearSelection()
     }

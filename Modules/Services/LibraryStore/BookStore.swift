@@ -1500,6 +1500,14 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         saveMeta()
     }
 
+    /// 覆寫本書作者（長按選字「設為作者」）；空白不寫入，沿用現有作者。
+    func setAuthor(_ author: String, for bookId: UUID) {
+        let trimmed = author.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = records.firstIndex(where: { $0.id == bookId }) else { return }
+        records[idx].author = trimmed
+        saveMeta()
+    }
+
     /// Attach (or clear) the AO3-only sidecar on a book. Optional and encoded only when
     /// present, like `customIntro`; private marks arrive later from the fa bridge.
     func setAo3Metadata(_ metadata: Ao3Metadata?, for bookId: UUID) {

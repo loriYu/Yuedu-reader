@@ -2732,6 +2732,14 @@ struct ReaderView: View {
             guard let request = notification.userInfo?["request"] as? CoreTextSetCharacterRequest else { return }
             store.addCharacter(request.selectedText, bookId: bookId)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .coreTextSetAuthorRequested)) { notification in
+            guard let request = notification.userInfo?["request"] as? CoreTextSetAuthorRequest else { return }
+            store.setAuthor(request.selectedText, for: bookId)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .coreTextSetIntroRequested)) { notification in
+            guard let request = notification.userInfo?["request"] as? CoreTextSetIntroRequest else { return }
+            store.setCustomIntro(request.selectedText, for: bookId)
+        }
         .onReceive(ReplaceRuleStore.shared.$rules) { _ in refreshAIContentIfVisible() }
         .onChanged(of: settings.textConversion) { _ in refreshAIContentIfVisible() }
         .onChange(of: aiSourceIdentity) { _, _ in
