@@ -67,13 +67,15 @@ final class TTSAudioDiskCache: Sendable {
 
     /// Persist a synthesized segment, then trim the store back to the budget. Disk writes
     /// are asynchronous and never block playback; a failed write only means this entry is
-    /// absent next time.
-    func store(_ data: Data, forKey key: String) {
+    /// absent next time. `limitMB` is read on the calling actor (MainActor) up front so
+    /// this non-isolated store never touches the MainActor-isolated GlobalSettings itself.
+    func store(_ data: Data, forKey key: String, limitMB: Int) {
         guard !key.isEmpty, !data.isEmpty else { return }
+        let limitBytes = Int64(limitMB) * 1024 * 1024
         queue.async {
             do {
                 try data.write(to: self.fileURL(key), options: .atomic)
-                self.trimToLimit()
+                self.trimToLimit(limitBytes: limitBytes)
             } catch {
                 AppLogger.error("[TTS] 音訊快取寫入失敗", error: error, context: ["key": key])
             }
@@ -96,8 +98,7 @@ final class TTSAudioDiskCache: Sendable {
     /// Evict least-recently-used entries until the store fits four fifths of the cap, so
     /// writes right after a trim do not start another pass. Deterministic tie-break on
     /// the path, matching the global cache policy.
-    private func trimToLimit() {
-        let limitBytes = Int64(GlobalSettings.shared.ttsAudioCacheLimitMB) * 1024 * 1024
+    private func trimToLimit(limitBytes: Int64) {
         let targetBytes = limitBytes / 5 * 4
 
         guard let enumerator = FileManager.default.enumerator(

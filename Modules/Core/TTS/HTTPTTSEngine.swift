@@ -928,7 +928,7 @@ final class HTTPTTSEngine: NSObject, TTSPlayable {
         // recordings are fetched by link, not synthesized, and are skipped.
         if trimsSilence, speechChunks.indices.contains(index) {
             let provider = provider(forSegmentAt: index)
-            TTSAudioDiskCache.shared.store(data, forKey: audioCacheKey(index: index, provider: provider, rate: lastRate))
+            TTSAudioDiskCache.shared.store(data, forKey: audioCacheKey(index: index, provider: provider, rate: lastRate), limitMB: GlobalSettings.shared.ttsAudioCacheLimitMB)
         }
         let downloadMs = Int(Date().timeIntervalSince(startedAt) * 1000)
         ttsDiag("[TTS][HTTPEngine] provider result success", context: [

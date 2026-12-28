@@ -53,8 +53,8 @@ final class TTSChunkDecoder {
     convenience init(
         data: Data,
         trimsSilence: Bool,
-        leadingSilence: TimeInterval = Self.defaultLeadingSilence,
-        trailingSilence: TimeInterval = Self.defaultTrailingSilence
+        leadingSilence: TimeInterval = TTSChunkDecoder.defaultLeadingSilence,
+        trailingSilence: TimeInterval = TTSChunkDecoder.defaultTrailingSilence
     ) throws {
         try self.init(data: data, leadingSilence: leadingSilence, trailingSilence: trailingSilence)
         if trimsSilence {
@@ -64,8 +64,8 @@ final class TTSChunkDecoder {
 
     init(
         data: Data,
-        leadingSilence: TimeInterval = Self.defaultLeadingSilence,
-        trailingSilence: TimeInterval = Self.defaultTrailingSilence
+        leadingSilence: TimeInterval = TTSChunkDecoder.defaultLeadingSilence,
+        trailingSilence: TimeInterval = TTSChunkDecoder.defaultTrailingSilence
     ) throws {
         let source = Source(data: data)
         var fileID: AudioFileID?
