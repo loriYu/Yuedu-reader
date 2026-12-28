@@ -205,10 +205,10 @@ private struct VerticalTOCView: View {
                             isSelected: chapter.id == currentChapterID,
                             showsPageNumber: showsPageNumbers,
                             isUncached: uncachedChapterIndexes.contains(chapter.index),
-                            onDelete: onDeleteChapter.map { action in { action(chapter) } },
                             action: {
                                 onSelectChapter(chapter)
-                            }
+                            },
+                            onDelete: onDeleteChapter.map { action in { action(chapter) } }
                         )
                         .id(chapter.index)
                     }
