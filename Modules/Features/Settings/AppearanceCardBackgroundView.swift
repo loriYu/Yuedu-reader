@@ -48,6 +48,7 @@ struct AppearanceCardBackgroundView: View {
                     )
                     Picker(selection: modeBinding) {
                         Text(localized("拉伸")).tag(AppearanceCardBackgroundLayer.Mode.stretch)
+                        Text(localized("居中裁切")).tag(AppearanceCardBackgroundLayer.Mode.cover)
                         Text(localized("9-Slice 拉伸")).tag(AppearanceCardBackgroundLayer.Mode.nineSlice)
                     } label: {
                         Text(localized("背景圖適配"))

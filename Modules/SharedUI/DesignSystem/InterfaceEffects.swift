@@ -268,7 +268,10 @@ private struct AppearanceCardArtwork: View {
     private func imageView(_ image: UIImage) -> some View {
         switch layer.mode {
         case .stretch:
-            // 保持源图宽高比铺满、超出裁剪；不再整幅 resizable 拉满，避免矮卡片把背景纵向压扁。
+            // 整幅拉满卡片，宽高比允许变形。
+            Image(uiImage: image).resizable()
+        case .cover:
+            // 保持源图宽高比、居中铺满，超出卡片的部分裁掉，不变形。
             Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
         case .nineSlice:
             // 标准九宫自绘：四角/四边帽块固定不压扁，中心条带按方向拉伸；

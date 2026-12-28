@@ -5,8 +5,11 @@ import UIKit
 struct AppearanceCardBackgroundLayer: Codable, Hashable, Sendable {
     /// How the artwork fills a card that is not the image's own size.
     enum Mode: String, Codable, Sendable {
-        /// Stretch the whole picture. Right for a card-shaped painting.
+        /// Stretch the whole picture to fill the card, distorting its aspect ratio.
         case stretch
+        /// Keep the source aspect ratio; center the picture and crop whatever falls
+        /// outside the card, so the artwork is never distorted.
+        case cover
         /// Keep the corners fixed and stretch only the middle bands, the way a
         /// bordered or ornamented frame has to be resized.
         case nineSlice
