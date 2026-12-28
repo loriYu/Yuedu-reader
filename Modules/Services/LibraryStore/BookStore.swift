@@ -2526,7 +2526,10 @@ class BookStore: @MainActor ObservableObject, BookProvider {
             let knownBook = OnlineBook(
                 name: snapshot.title,
                 author: snapshot.author,
-                intro: "",   // Reader-written intro lives in customIntro; the source intro is carried to sourceIntro on commit
+                // 现存源简介作为详情合并 fallback：源本轮详情规则省略简介时，merging 回退到
+                // 书架已存值，而不是落空把旧简介清掉（对齐 name/author/cover 的保留契约）。
+                // 手写简介仍在 customIntro，不参与此处兜底。
+                intro: snapshot.sourceIntro ?? "",
                 coverUrl: snapshot.coverUrl ?? "",
                 bookUrl: bookURL,
                 tocUrl: normalizedOnlineValue(snapshot.tocURL),
@@ -2814,8 +2817,11 @@ class BookStore: @MainActor ObservableObject, BookProvider {
                     updated.author = resolvedAuthor
                 }
             }
-            let resolvedIntro = Self.cleanedSourceIntro(infoPackage.intro) ?? ""
-            updated.sourceIntro = resolvedIntro.isEmpty ? nil : resolvedIntro
+            // 源本轮没洗出非空简介时，保留书架现存的源简介，不把已存简介清成空。
+            // 手写简介在 customIntro，刷新不覆盖。
+            if let refreshedIntro = Self.cleanedSourceIntro(infoPackage.intro) {
+                updated.sourceIntro = refreshedIntro
+            }
         }
         if plan.gainedChapters {
             updated.hasNewChapterUpdate = true

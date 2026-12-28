@@ -53,6 +53,28 @@ struct TitleOverwriteLockTests {
         }
     }
 
+    // MARK: - Source intro preservation
+
+    @Test("online refresh omits intro: the stored source intro is kept, not cleared")
+    func onlineRefreshKeepsStoredIntroWhenDetailOmitsIt() async throws {
+        try await withOnlineBook("已存的書源簡介") { store, book, fetcher in
+            fetcher.intro = ""
+            let refreshed = try await store.refreshOnlineBookMetadata(bookId: book.id, forceInfoRefresh: true, bookSourceFetcher: fetcher)
+            #expect(refreshed.sourceIntro == "已存的書源簡介")
+            #expect(store.readingBook(id: book.id)?.sourceIntro == "已存的書源簡介")
+        }
+    }
+
+    @Test("online refresh provides intro: it overwrites the stored source intro")
+    func onlineRefreshOverwritesIntroWhenDetailProvidesIt() async throws {
+        try await withOnlineBook("舊簡介") { store, book, fetcher in
+            fetcher.intro = "新的詳情簡介"
+            let refreshed = try await store.refreshOnlineBookMetadata(bookId: book.id, forceInfoRefresh: true, bookSourceFetcher: fetcher)
+            #expect(refreshed.sourceIntro == "新的詳情簡介")
+            #expect(store.readingBook(id: book.id)?.sourceIntro == "新的詳情簡介")
+        }
+    }
+
     // MARK: - Calibre write-back
 
     @Test("unlocked: a Calibre metadata edit retitles every local format of that book")
@@ -129,7 +151,7 @@ struct TitleOverwriteLockTests {
             .map(\.message)
     }
 
-    private func withOnlineBook(_ body: (BookStore, ReadingBook, RetitlingFetcher) async throws -> Void) async throws {
+    private func withOnlineBook(_ initialIntro: String? = nil, _ body: (BookStore, ReadingBook, RetitlingFetcher) async throws -> Void) async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TitleLocks-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -139,7 +161,8 @@ struct TitleOverwriteLockTests {
         defer { BookSourceStore.shared.replaceSources(previousSources) }
         let store = BookStore(metadataFileURL: folder.appendingPathComponent("books_meta.json"))
         let book = store.addOnlineBook(name: "舊書名", author: "舊作者", sourceId: source.id,
-                                       bookInfoURL: "https://title-lock.example/book", tocURL: "https://title-lock.example/toc", chapters: [])
+                                       bookInfoURL: "https://title-lock.example/book", tocURL: "https://title-lock.example/toc",
+                                       chapters: [], intro: initialIntro)
         defer {
             store.delete(bookId: book.id)
             store.waitForQueuedWrites()
@@ -151,11 +174,12 @@ struct TitleOverwriteLockTests {
 /// A book source whose detail page names the book differently from the shelf.
 private final class RetitlingFetcher: BookSourceFetching {
     let source: BookSource
+    var intro: String = ""
     init(source: BookSource) { self.source = source }
 
     func fetchBookInfoPackage(url: String, source: BookSource, runtimeVariables: [String: String]?, knownBook: OnlineBook?) async throws -> BookInfoPackage {
         BookInfoPackage(sourceId: source.id, sourceName: source.bookSourceName, bookURL: url, name: "新書名", author: "新作者",
-                        intro: "", coverUrl: "", tocUrl: "https://title-lock.example/toc", wordCount: "", lastChapter: "", kind: "",
+                        intro: intro, coverUrl: "", tocUrl: "https://title-lock.example/toc", wordCount: "", lastChapter: "", kind: "",
                         runtimeVariables: nil, rawHTMLFilename: nil, savedAt: Date())
     }
 
