@@ -56,7 +56,7 @@ final class TTSAudioDiskCache: Sendable {
     /// date so LRU eviction treats the just-used segment as recent.
     func data(forKey key: String) -> Data? {
         queue.sync {
-            let url = fileURL(key)
+            var url = fileURL(key)
             guard let data = try? Data(contentsOf: url) else { return nil }
             var touch = URLResourceValues()
             touch.contentModificationDate = Date()
