@@ -424,6 +424,10 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                     let m = book.ao3
                     let ratio = progressRatio(book)
                     let status = readingStatus(book, ratio: ratio)
+                    // 展示简介回退链与原生書架一致：手寫 customIntro → 書源 sourceIntro → AO3 summary。
+                    let displayIntro = [book.customIntro, book.sourceIntro, m?.summary]
+                        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .first { !$0.isEmpty } ?? ""
                     let version: [String: Any] = [
                         "title": book.title,
                         "authors": splitAuthors(book.author),
@@ -434,7 +438,7 @@ struct Ao3ArchiveWebView: UIViewRepresentable {
                         "tags": m?.generalTags ?? [],
                         "warnings": m?.warnings ?? [],
                         "category": m?.category ?? [],
-                        "summary": m?.summary ?? book.customIntro ?? "",
+                        "summary": displayIntro,
                         "chapters": m?.chapterCount ?? 0,
                         "total": m?.chapterCount ?? 0,
                         "words": m?.wordCount ?? 0,

@@ -1534,7 +1534,17 @@ struct EditBookSheet: View {
     private var saveToolbarItem: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button {
-                onSave(titleInput, authorInput, groupInput, introInput)
+                // 帶入原簡介後若未改動就保存，視同未寫手寫簡介，避免把原文複製成手寫副本（原摘要仍可被源刷新覆蓋）。
+                let effectiveIntro: String = {
+                    let trimmed = introInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return "" }
+                    if let draft = originalIntroDraft,
+                       ReaderHTMLUtilities.displayText(fromHTMLFragment: draft, preservingLineBreaks: true) == introInput {
+                        return ""
+                    }
+                    return introInput
+                }()
+                onSave(titleInput, authorInput, groupInput, effectiveIntro)
                 dismiss.wrappedValue.dismiss()
             } label: {
                 Image(systemName: "checkmark")
@@ -1630,11 +1640,17 @@ struct EditBookSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(localized("留空時顯示書本或來源提供的簡介。"))
                                 .dsSectionFooter()
-                            if introInput.isEmpty, let source = book.sourceIntro?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty {
-                                Text(ReaderHTMLUtilities.displayText(fromHTMLFragment: source))
+                            if let draft = fallbackIntroDraft {
+                                Text(ReaderHTMLUtilities.displayText(fromHTMLFragment: draft))
                                     .font(DSFont.caption)
                                     .foregroundColor(DSColor.textSecondary)
                                     .multilineTextAlignment(.leading)
+                                Button {
+                                    introInput = ReaderHTMLUtilities.displayText(fromHTMLFragment: draft, preservingLineBreaks: true)
+                                } label: {
+                                    Label(localized("填入到簡介框"), systemImage: "arrow.down.circle")
+                                        .font(DSFont.caption)
+                                }
                             }
                         }
                     }
@@ -1793,6 +1809,21 @@ struct EditBookSheet: View {
                 Image(systemName: "trash")
             }
         }
+    }
+
+    /// 當前可展示的原簡介草稿：書源 sourceIntro 優先，否則 AO3 summary（不看輸入框當前內容）。
+    private var originalIntroDraft: String? {
+        for candidate in [liveBook.sourceIntro, liveBook.ao3?.summary] {
+            let s = candidate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !s.isEmpty { return s }
+        }
+        return nil
+    }
+
+    /// 手寫簡介為空時，可帶入編輯框的原簡介草稿；輸入框已有內容時不提供帶入，避免蓋掉正在編輯的手寫文本。
+    private var fallbackIntroDraft: String? {
+        guard introInput.isEmpty else { return nil }
+        return originalIntroDraft
     }
 
     private func loadFilledOrigins() {
