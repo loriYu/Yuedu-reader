@@ -235,6 +235,9 @@ private struct AppearanceCardArtwork: View {
             }
         }
         .onAppear {
+            if let fileName = layer.imageFileName {
+                AppearanceCardBackgroundImageStore.shared.prefetch(fileName: fileName)
+            }
             let imageSize = drawnImage.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "nil"
             let imageScale = drawnImage?.scale ?? 0
             let alphaInfo = drawnImage.map { String($0.cgImage?.alphaInfo.rawValue ?? 0) } ?? "nil"

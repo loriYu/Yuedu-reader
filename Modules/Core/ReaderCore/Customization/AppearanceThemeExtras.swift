@@ -371,7 +371,9 @@ final class AppearanceCardBackgroundImageStore: Sendable {
 
     private var fileManager: FileManager { .default }
     private let allowedExtensions: Set<String> = ["webp", "jpg", "jpeg", "png"]
-    private let imageCache = ConcurrentCache<UIImage>(countLimit: 8)
+    private let imageCache = ConcurrentCache<UIImage>(countLimit: 16)
+    /// Decoding file reads off the main thread; the main-thread lookup only hits the cache.
+    private let prefetchQueue = DispatchQueue(label: "cardbg-prefetch", qos: .utility)
 
     private init() {}
 
@@ -414,6 +416,18 @@ final class AppearanceCardBackgroundImageStore: Sendable {
         }
         imageCache.setObject(image, forKey: fileName)
         return image
+    }
+
+    /// Reads the file off the main thread and fills the cache ahead of any main-thread
+    /// lookup. No-op once the artwork is already cached; safe to call from the main actor.
+    func prefetch(fileName: String) {
+        guard imageCache.object(forKey: fileName) == nil else { return }
+        prefetchQueue.async { [weak self] in
+            guard let self else { return }
+            guard let url = try? self.imagesDirectoryURL().appendingPathComponent(fileName),
+                  let image = UIImage(contentsOfFile: url.path) else { return }
+            self.imageCache.setObject(image, forKey: fileName)
+        }
     }
 
     func fileData(fileName: String) -> Data? {

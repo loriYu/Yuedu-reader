@@ -68,10 +68,11 @@ struct ReaderSettingsView: View {
     private let defaultPageMarginV: CGFloat = 16
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                previewPanel
-                Divider()
+        SourcePerfTrace.span("reader.settings.panel") {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    previewPanel
+                    Divider()
 
                 // What the text looks like, how it sits on the page, what surrounds it,
                 // what decorates it, then how the reader behaves — the order a reader
@@ -125,6 +126,7 @@ struct ReaderSettingsView: View {
                     }
                     .accessibilityLabel(localized("完成"))
                 }
+            }
             }
         }
         .tint(readerTint)
