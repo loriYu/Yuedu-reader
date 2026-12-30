@@ -271,8 +271,16 @@ private struct AppearanceCardArtwork: View {
             // 整幅拉满卡片，宽高比允许变形。
             Image(uiImage: image).resizable()
         case .cover:
-            // 保持源图宽高比、居中铺满，超出卡片的部分裁掉，不变形。
-            Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+            // 保持源图宽高比、居中铺满卡片、超出部分裁掉、不变形。
+            // 显式按卡片尺寸约束并裁剪：背景视图在 ZStack/`.background` 内尺寸回退
+            // 不确定时，裸 fill 会让图片退回原始尺寸，出现重复条带与溢出。
+            GeometryReader { proxy in
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+            }
         case .nineSlice:
             // 标准九宫自绘：四角/四边帽块固定不压扁，中心条带按方向拉伸；
             // 帽块显示带宽跟随切片分数 × 边饰倍数（bandScale）。
