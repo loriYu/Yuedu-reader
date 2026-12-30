@@ -3616,45 +3616,37 @@ class GlobalSettings {
         appearanceFollowsSystem = followsSystem
     }
 
-    /// What `ContentView` holds the window to, nil to follow the device: the appearance
-    /// picked with 跟隨系統 off, else 外觀主題's preview of the other slot.
+    /// The window follows the device baseline; while the reader's dark mode is a hand-picked
+    /// override it holds that scheme. The reader's mode is the single source — the outer
+    /// appearance mirrors it, so the two stay in step in both directions.
     var appearanceWindowColorScheme: ColorScheme? {
-        guard appearanceFollowsSystem else { return appearancePinnedColorScheme.colorScheme }
-        guard appearanceUsesSeparateDarkTheme else { return nil }
-        return appearanceSlotPreview?.colorScheme
+        readerFollowSystemTheme ? nil : (readerDarkMode ? .dark : .light)
     }
 
-    /// Whether 外觀主題 shows its 淺色／深色 tab: to pick the dark slot's theme, and with
-    /// 跟隨系統 off to pick the appearance itself — off, nothing else can (2026-10-05).
+    /// 外觀主題's 淺色／深色 tab stays available to pick the outer appearance by hand.
     var showsAppearanceSlotTab: Bool {
-        appearanceUsesSeparateDarkTheme || !appearanceFollowsSystem
+        true
     }
 
-    /// The 淺色／深色 tab's value. `windowColorScheme` is the scheme the page is drawn in.
+    /// The 淺色／深色 tab's value: the scheme the reader is in now.
     func appearanceSlotOnTab(windowColorScheme: ColorScheme) -> ColorScheme {
-        guard appearanceFollowsSystem else { return appearancePinnedColorScheme.colorScheme }
-        return appearanceSlotPreview?.colorScheme ?? windowColorScheme
+        readerFollowSystemTheme ? windowColorScheme : (readerDarkMode ? .dark : .light)
     }
 
-    /// Ends 外觀主題's preview: back on 設定, or on another tab.
+    /// No longer previews another slot; retained as a no-op so leaving the page clears it.
     func endAppearanceSlotPreview() {
-        guard appearanceSlotPreview != nil else { return }
         appearanceSlotPreview = nil
     }
 
-    /// The 淺色／深色 tab picked. With 跟隨系統 off it is the app's appearance and stays;
-    /// it used to be a preview there too, gone on leaving the page, and the appearance
-    /// held since the switch was turned off could not be changed at all (2026-10-05).
-    func pickAppearanceSlot(_ scheme: ColorScheme) {
-        if appearanceFollowsSystem {
-            appearanceSlotPreview = AppearanceColorScheme(scheme)
-        } else {
-            appearancePinnedColorScheme = AppearanceColorScheme(scheme)
-        }
+    /// Hand-pick the outer appearance, mirrored onto the reader's mode. A pick equal to the
+    /// device's scheme lets the reader follow the device again (its existing self-recover).
+    func pickAppearanceSlot(_ scheme: ColorScheme, deviceIsDark: Bool) {
+        setReaderDarkMode(scheme == .dark, deviceIsDark: deviceIsDark)
     }
 
+    /// The appearance on screen: the reader's mode, falling back to the device baseline.
     func effectiveAppearanceColorScheme(systemColorScheme: ColorScheme) -> ColorScheme {
-        appearanceFollowsSystem ? systemColorScheme : appearancePinnedColorScheme.colorScheme
+        readerFollowSystemTheme ? systemColorScheme : (readerDarkMode ? .dark : .light)
     }
 
     /// The theme in effect for `colorScheme`, already resolved to that

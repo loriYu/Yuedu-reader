@@ -16,6 +16,7 @@ extension GlobalSettings {
         appearanceThemeID = Self.defaultAppearanceThemeID
         appearanceDarkThemeID = Self.defaultAppearanceThemeID
         appearanceFollowsSystem = Self.defaultAppearanceFollowsSystem
+        readerFollowSystemTheme = true
         appearanceBuiltInThemeColors = [:]
 
         resetAllPageBackgrounds()

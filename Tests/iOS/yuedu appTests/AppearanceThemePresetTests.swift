@@ -38,27 +38,31 @@ struct AppearanceThemePresetTests {
         #expect(AppearanceThemePreset.preset(id: AppearanceThemePreset.classicID)?.isClassic == true)
     }
 
-    @Test("app appearance can pin the current color scheme independently of the system")
+    @Test("the outer appearance mirrors the reader's mode")
     @MainActor
-    func appAppearanceCanPinColorScheme() {
+    func outerAppearanceMirrorsReaderMode() {
         let settings = GlobalSettings.shared
-        let savedFollowsSystem = settings.appearanceFollowsSystem
-        let savedPinnedScheme = settings.appearancePinnedColorScheme
+        let savedFollow = settings.readerFollowSystemTheme
+        let savedDark = settings.readerDarkMode
+        let savedBinds = settings.appearanceBindReaderTheme
         defer {
-            settings.appearanceFollowsSystem = savedFollowsSystem
-            settings.appearancePinnedColorScheme = savedPinnedScheme
+            settings.appearanceBindReaderTheme = savedBinds
+            settings.readerFollowSystemTheme = savedFollow
+            settings.readerDarkMode = savedDark
         }
+        settings.appearanceBindReaderTheme = false
 
-        #expect(GlobalSettings.defaultAppearanceFollowsSystem)
-
-        settings.setAppearanceFollowsSystem(false, currentColorScheme: .dark)
-        #expect(!settings.appearanceFollowsSystem)
-        #expect(settings.appearancePinnedColorScheme == .dark)
-        #expect(settings.effectiveAppearanceColorScheme(systemColorScheme: .light) == .dark)
-
-        settings.setAppearanceFollowsSystem(true, currentColorScheme: .light)
+        // Following the device: the window follows the system scheme.
+        settings.readerFollowSystemTheme = true
+        settings.readerDarkMode = false
+        #expect(settings.appearanceWindowColorScheme == nil)
         #expect(settings.effectiveAppearanceColorScheme(systemColorScheme: .light) == .light)
-        #expect(settings.effectiveAppearanceColorScheme(systemColorScheme: .dark) == .dark)
+
+        // A reader dark override mirrors onto the outer appearance.
+        settings.readerFollowSystemTheme = false
+        settings.readerDarkMode = true
+        #expect(settings.appearanceWindowColorScheme == .dark)
+        #expect(settings.effectiveAppearanceColorScheme(systemColorScheme: .light) == .dark)
     }
 
     @Test("invalid stored appearance schemes fall back to light")

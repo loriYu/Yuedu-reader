@@ -174,9 +174,6 @@ struct AppearanceThemeView: View {
     /// each of the reader's two modes wears.
     private var lightDarkSection: some View {
         Section {
-            Toggle(isOn: appearanceFollowsSystemBinding) {
-                SettingsRowLabel(localized("跟隨系統"), systemImage: "circle.lefthalf.filled")
-            }
             Toggle(isOn: $settings.appearanceUsesSeparateDarkTheme) {
                 SettingsRowLabel(localized("單獨設定深色主題"), systemImage: "moon")
             }
@@ -389,7 +386,7 @@ struct AppearanceThemeView: View {
                 localized("主題外觀"),
                 selection: Binding(
                     get: { editingScheme },
-                    set: { settings.pickAppearanceSlot($0) }
+                    set: { settings.pickAppearanceSlot($0, deviceIsDark: colorScheme == .dark) }
                 )
             ) {
                 Text(localized("淺色")).tag(ColorScheme.light)
@@ -398,11 +395,7 @@ struct AppearanceThemeView: View {
             .pickerStyle(.segmented)
             .accessibilityLabel(localized("主題外觀"))
 
-            Text(localized(
-                settings.appearanceFollowsSystem
-                    ? "深色分頁會以深色主題預覽整個介面，選的是同一批主題的深色版本。"
-                    : "跟隨系統關閉時，App 固定使用這裡選的淺色或深色。"
-            ))
+            Text(localized("深淺跟隨系統；在這裡手動切換後暫時保持，系統再變時會跟著恢復。"))
                 .font(DSFont.caption)
                 .foregroundStyle(DSColor.textSecondary)
         }
@@ -520,19 +513,6 @@ struct AppearanceThemeView: View {
         } message: {
             Text(localized("目前的整套外觀會存成這個新主題。"))
         }
-    }
-
-    private var appearanceFollowsSystemBinding: Binding<Bool> {
-        Binding(
-            get: { settings.appearanceFollowsSystem },
-            set: {
-                // Turned off, the appearance on the tab — previewed or not — is kept.
-                settings.setAppearanceFollowsSystem(
-                    $0,
-                    currentColorScheme: editingScheme
-                )
-            }
-        )
     }
 
     /// One appearance's reading-background pick, shown while 綁定閱讀主題 is on.
