@@ -75,6 +75,7 @@ struct ReaderQuickThemePanelView: View {
     private let maxFontSize = GlobalSettings.readerFontSizeRange.upperBound
 
     var body: some View {
+        SourcePerfTrace.span("reader.quickpanel.panel") {
         NavigationStack {
             // Scrolls rather than clips. The panel is no longer a fixed 508pt of
             // which 214 went to a background pager that only ever had one page, so
@@ -159,6 +160,8 @@ struct ReaderQuickThemePanelView: View {
             ? [.height(max(DSLayout.minimumTapTarget, contentHeight - bottomSafeAreaInset))]
             : [.large])
         .presentationDragIndicator(.visible)
+        }
+        .onAppear { AppLogger.render("⟐ quick panel appear") }
     }
 
     // MARK: - 字級 + 翻頁

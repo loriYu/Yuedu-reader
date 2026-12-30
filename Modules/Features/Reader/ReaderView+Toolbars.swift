@@ -275,7 +275,7 @@ extension ReaderView {
             onPrevChapter: { jumpToChapter(currentChapterIndex - 1) },
             onNextChapter: { jumpToChapter(currentChapterIndex + 1) },
             onOpenTOC: { showTOC = true },
-            onOpenSettings: { showQuickThemePanel = true },
+            onOpenSettings: { AppLogger.render("⟐ quick panel requested"); showQuickThemePanel = true },
             onListen: { handleListeningAction() },
             onToggleDarkMode: { toggleReaderDarkMode() },
             onOpenBookmarks: { showBookmarkList = true },
