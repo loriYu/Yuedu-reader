@@ -2,10 +2,11 @@ import Foundation
 import CoreGraphics
 import ReadiumZIPFoundation
 
-/// 上邊距 and 下邊距: how far the settings sliders and an imported layout go. 120pt since
-/// 2026-10-20, room for a theme pack's frame below the text (feedback #22); 50pt until then.
+/// 上邊距 and 下邊距: how far the settings sliders and an imported layout go. 240pt since
+/// 2026-12-30 (top margin needed more room for a tall theme-pack header); 120pt from
+/// 2026-10-20, 50pt until then.
 enum ReaderVerticalMargin {
-    static let range: ClosedRange<CGFloat> = 0...120
+    static let range: ClosedRange<CGFloat> = 0...240
 }
 
 struct ReaderLayoutPreset {
