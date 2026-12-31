@@ -2700,24 +2700,26 @@ class BookStore: @MainActor ObservableObject, BookProvider {
         var result: (updated: ReadingBook, committed: MergePlan)?
         while result == nil {
             let outcome = await MainActor.run { [prepared, replans] () -> CommitOutcome in
-                guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return .gone }
-                let current = chapterStore.chapters(for: bookId) ?? []
-                let plan: MergePlan
-                if current == prepared.existing {
-                    plan = prepared
-                } else if replans < 3 {
-                    return .listMoved(current)
-                } else {
-                    AppLogger.cache("⟐ TOC merge planned on the main thread: the list kept changing underneath", context: [
-                        "bookId": bookId.uuidString,
-                    ])
-                    plan = Self.mergePlan(
-                        existing: current, refreshed: refreshed,
-                        originalChapterCount: originalChapterCount, originalLatestTitle: originalLatestTitle
-                    )
+                SourcePerfTrace.span("refresh.commit", thresholdMs: 5) {
+                    guard let idx = records.firstIndex(where: { $0.id == bookId }) else { return .gone }
+                    let current = chapterStore.chapters(for: bookId) ?? []
+                    let plan: MergePlan
+                    if current == prepared.existing {
+                        plan = prepared
+                    } else if replans < 3 {
+                        return .listMoved(current)
+                    } else {
+                        AppLogger.cache("⟐ TOC merge planned on the main thread: the list kept changing underneath", context: [
+                            "bookId": bookId.uuidString,
+                        ])
+                        plan = Self.mergePlan(
+                            existing: current, refreshed: refreshed,
+                            originalChapterCount: originalChapterCount, originalLatestTitle: originalLatestTitle
+                        )
+                    }
+                    let updated = commit(idx, plan)
+                    return .committed(updated, plan)
                 }
-                let updated = commit(idx, plan)
-                return .committed(updated, plan)
             }
             switch outcome {
             case .gone:
