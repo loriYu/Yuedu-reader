@@ -25,7 +25,7 @@ extension View {
     ///   - glowTint: Glow color. Defaults to the colour picked in 界面效果, else the
     ///     active app theme's accent, so the glow follows 外觀主題 without every
     ///     caller restating it.
-    func floatingSurface<SurfaceShape: Shape>(
+    func floatingSurface<SurfaceShape: InsettableShape>(
         in shape: SurfaceShape,
         fill: Color = DSColor.surface,
         glowTint: Color? = nil
@@ -38,7 +38,7 @@ extension View {
     /// The reading assistant's composer and the controls floating with it need this:
     /// glass samples the glow drawn behind it, so the whole input surface turns
     /// accent-tinted, reads as a focused field, and its placeholder loses contrast.
-    func floatingSurfaceBackground<SurfaceShape: Shape>(
+    func floatingSurfaceBackground<SurfaceShape: InsettableShape>(
         in shape: SurfaceShape,
         fill: Color = DSColor.surface
     ) -> some View {
@@ -74,7 +74,7 @@ extension View {
     ///   - fill: The opaque card color.
     ///   - paintsCardArtwork: Pass `true` only for bookshelf rows, which may wear the
     ///     imported background picture; other surfaces stay plain.
-    func interfaceCardSurface<SurfaceShape: Shape>(
+    func interfaceCardSurface<SurfaceShape: InsettableShape>(
         in shape: SurfaceShape,
         fill: Color = DSColor.surface,
         paintsCardArtwork: Bool = false
@@ -96,7 +96,7 @@ extension View {
 /// builds that surface: `floatingSurface`, `interfaceSectionSurface` and
 /// `interfaceCardSurface` all route through here and differ only in what gates the
 /// glass and how the result gets attached.
-private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
+private struct InterfaceSurfaceModifier<SurfaceShape: InsettableShape>: ViewModifier {
     let shape: SurfaceShape
     let fill: Color
     /// The caller's own gate. Floating chrome passes `true` — it is the functional
@@ -205,7 +205,7 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
 /// Draws one card-background layer: an optional flat fill, the artwork over it
 /// (stretched, or nine-sliced so a drawn border keeps its corners), and an optional
 /// hairline border on top.
-private struct AppearanceCardArtwork<SurfaceShape: Shape>: View {
+private struct AppearanceCardArtwork<SurfaceShape: InsettableShape>: View {
     let layer: AppearanceCardBackgroundLayer
     /// The card's outline; the border strokes this same shape so it rounds with the
     /// card instead of staying a square rectangle behind the clipped background.
@@ -407,7 +407,7 @@ private struct NineSlicedImage: View {
     }
 }
 
-private struct InterfaceCardSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
+private struct InterfaceCardSurfaceModifier<SurfaceShape: InsettableShape>: ViewModifier {
     let shape: SurfaceShape
     let fill: Color
     let paintsCardArtwork: Bool
@@ -461,7 +461,7 @@ private struct InterfaceSectionSurfaceModifier: ViewModifier {
     }
 }
 
-private struct FloatingSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
+private struct FloatingSurfaceModifier<SurfaceShape: InsettableShape>: ViewModifier {
     let shape: SurfaceShape
     let fill: Color
     let glowTint: Color?
