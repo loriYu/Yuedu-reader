@@ -163,7 +163,7 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
                 content
                     .background(fill.opacity(fillAlpha), in: shape)
                     .background(
-                        AppearanceCardArtwork(layer: cardLayer, paintOpacity: 1).clipShape(shape)
+                        AppearanceCardArtwork(layer: cardLayer, shape: shape, paintOpacity: 1).clipShape(shape)
                     )
             } else {
                 content
@@ -180,7 +180,7 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
                 content
                     .background(fill.opacity(effectiveFillOpacity), in: shape)
                     .background(
-                        AppearanceCardArtwork(layer: cardLayer, paintOpacity: paintOpacity)
+                        AppearanceCardArtwork(layer: cardLayer, shape: shape, paintOpacity: paintOpacity)
                             .clipShape(shape)
                     )
                     .modifier(FrostedGlassBackground(shape: shape, verticalBleed: glassVerticalBleed))
@@ -195,7 +195,7 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
             // painting is the whole surface, and layering it over the themed colour
             // would tint it.
             content
-                .background(AppearanceCardArtwork(layer: cardLayer).clipShape(shape))
+                .background(AppearanceCardArtwork(layer: cardLayer, shape: shape).clipShape(shape))
         } else {
             content.background(fill, in: shape)
         }
@@ -205,8 +205,11 @@ private struct InterfaceSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
 /// Draws one card-background layer: an optional flat fill, the artwork over it
 /// (stretched, or nine-sliced so a drawn border keeps its corners), and an optional
 /// hairline border on top.
-private struct AppearanceCardArtwork: View {
+private struct AppearanceCardArtwork<SurfaceShape: Shape>: View {
     let layer: AppearanceCardBackgroundLayer
+    /// The card's outline; the border strokes this same shape so it rounds with the
+    /// card instead of staying a square rectangle behind the clipped background.
+    let shape: SurfaceShape
     /// Scales the fill and the picture, never the border: over glass the paint fades
     /// with 透明度, while the edge stays as crisp as the pack drew it.
     var paintOpacity: Double = 1
@@ -226,7 +229,7 @@ private struct AppearanceCardArtwork: View {
             }
             let borderVisible = (layer.borderEnabled ?? (layer.borderWidth > 0)) && layer.borderWidth > 0
             if let borderHex = layer.borderHex, borderVisible {
-                Rectangle()
+                shape
                     .strokeBorder(
                         Color(uiColor: AppearanceThemePreset.hex(borderHex))
                             .opacity(layer.borderOpacity),
