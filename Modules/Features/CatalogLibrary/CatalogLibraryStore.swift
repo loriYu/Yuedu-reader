@@ -235,7 +235,6 @@ final class CatalogLibraryStore: ObservableObject {
         let filter = filterStatus
         let sortKey = sortKey
         let ascending = sortAscending
-        let terms = terms
 
         deriveTask = Task { @MainActor in
             let result = await Task.detached {
