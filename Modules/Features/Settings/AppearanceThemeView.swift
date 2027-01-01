@@ -183,13 +183,19 @@ struct AppearanceThemeView: View {
             if settings.appearanceBindReaderTheme {
                 boundReaderThemeRow(titleKey: "淺色閱讀主題", systemImage: "sun.max", appearance: .light)
                 boundReaderThemeRow(titleKey: "深色閱讀主題", systemImage: "moon.fill", appearance: .dark)
+                Toggle(isOn: Binding(
+                    get: { settings.readerFollowSystemTheme },
+                    set: { settings.setReaderFollowsDevice($0, deviceIsDark: colorScheme == .dark) }
+                )) {
+                    SettingsRowLabel(localized("跟隨裝置深淺色"), systemImage: "sun.and.moon")
+                }
             }
         } header: {
             Text(localized("主題切換"))
                 .foregroundStyle(DSColor.textSecondary)
         } footer: {
             if settings.appearanceBindReaderTheme {
-                Text(localized("閱讀器在淺色模式用淺色閱讀主題，深色模式用深色閱讀主題。要跟著裝置的深淺色自動切換，在閱讀器的「設置」面板開啟「跟隨裝置深淺色」。"))
+                Text(localized("閱讀器在淺色模式用淺色閱讀主題，深色模式用深色閱讀主題；開啟「跟隨裝置深淺色」後，隨裝置的深淺色自動切換。"))
                     .dsSectionFooter()
             }
         }

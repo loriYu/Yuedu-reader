@@ -3496,7 +3496,7 @@
 "重設排版？" = "Reset Layout?";
 "跟隨主題文字顏色" = "Use Theme Text Color";
 "重設生效範圍" = "Reset Scope";
-"閱讀器在淺色模式用淺色閱讀主題，深色模式用深色閱讀主題。要跟著裝置的深淺色自動切換，在閱讀器的「設置」面板開啟「跟隨裝置深淺色」。" = "The reader uses the Light Reading Theme in light mode and the Dark Reading Theme in dark mode. To switch automatically with your device's appearance, turn on Use System Appearance in the reader's Settings panel.";
+"閱讀器在淺色模式用淺色閱讀主題，深色模式用深色閱讀主題；開啟「跟隨裝置深淺色」後，隨裝置的深淺色自動切換。" = "The reader uses the Light Reading Theme in light mode and the Dark Reading Theme in dark mode. Turn on Use System Appearance to switch automatically with your device's appearance.";
 "閱讀背景與翻頁" = "Reading Background & Page Turn";
 "閱讀背景與翻頁方式在閱讀器的選單裡調整。" = "The reading background and page turn style are set in the reader's menu.";
 "頁首頁尾與標題" = "Header, Footer & Title";
