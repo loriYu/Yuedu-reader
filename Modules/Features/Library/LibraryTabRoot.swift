@@ -21,6 +21,7 @@ struct LibraryTabRoot: View {
     @ObservedObject private var aozora = AozoraCatalogStore.shared
     @ObservedObject private var rss = RSSStore.shared
     @ObservedObject private var modules = RuleModuleLibrary.shared
+    @ObservedObject private var htmlArchive = HTMLArchiveStore.shared
     @AppStorage(ExploreSettings.showsGridKey) private var showsGrid = true
     @AppStorage(ExploreSettings.gridColumnCountKey) private var gridColumnCount = ExploreGridDensity.default.rawValue
     /// The first-launch card saying what moved here (maintainer's choice, 2026-10-13).
@@ -74,6 +75,7 @@ struct LibraryTabRoot: View {
                         sourcesSection
                         subscriptionsSection
                         ao3Section
+                        htmlArchiveSection
                     } else if !matchingSources.isEmpty {
                         LibrarySection(localized("來源配置")) { layout in
                             ForEach(matchingSources) { source in
@@ -308,6 +310,25 @@ struct LibraryTabRoot: View {
             .buttonStyle(ExploreTileButtonStyle())
             .accessibilityLabel(localized("鏡像探測"))
             .accessibilityIdentifier("library.ao3Probe")
+        }
+    }
+
+    /// 本地 HTML 存档入口：独立于书架的离线网页收藏，点进去全屏打开。
+    private var htmlArchiveSection: some View {
+        LibrarySection(localized("HTML 存檔"), isLazy: false) { layout in
+            NavigationLink(value: ExploreNavigationRoute.htmlArchive) {
+                ExploreEntryLabel(
+                    title: localized("HTML 存檔"),
+                    artwork: .symbol("doc.text"),
+                    layout: layout,
+                    subtitle: htmlArchive.items.isEmpty
+                        ? nil
+                        : String(format: localized("%d 項"), htmlArchive.items.count)
+                )
+            }
+            .buttonStyle(ExploreTileButtonStyle())
+            .accessibilityLabel(localized("HTML 存檔"))
+            .accessibilityIdentifier("library.htmlArchive")
         }
     }
 

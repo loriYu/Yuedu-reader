@@ -97,6 +97,8 @@ private struct ExploreRouteDestinations: ViewModifier {
             Ao3ArchiveView()
         case .ao3Probe:
             Ao3ProbeView()
+        case .htmlArchive:
+            HTMLArchiveScreen()
         }
     }
 
