@@ -22,6 +22,7 @@ struct LibraryTabRoot: View {
     @ObservedObject private var rss = RSSStore.shared
     @ObservedObject private var modules = RuleModuleLibrary.shared
     @ObservedObject private var htmlArchive = HTMLArchiveStore.shared
+    @ObservedObject private var catalog = CatalogLibraryStore.shared
     @AppStorage(ExploreSettings.showsGridKey) private var showsGrid = true
     @AppStorage(ExploreSettings.gridColumnCountKey) private var gridColumnCount = ExploreGridDensity.default.rawValue
     /// The first-launch card saying what moved here (maintainer's choice, 2026-10-13).
@@ -76,6 +77,7 @@ struct LibraryTabRoot: View {
                         subscriptionsSection
                         ao3Section
                         htmlArchiveSection
+                        catalogSection
                     } else if !matchingSources.isEmpty {
                         LibrarySection(localized("來源配置")) { layout in
                             ForEach(matchingSources) { source in
@@ -329,6 +331,25 @@ struct LibraryTabRoot: View {
             .buttonStyle(ExploreTileButtonStyle())
             .accessibilityLabel(localized("HTML 存檔"))
             .accessibilityIdentifier("library.htmlArchive")
+        }
+    }
+
+    /// 远端书库索引：从 WebDAV 拉取的静态清单，本地浏览与刷新同步。
+    private var catalogSection: some View {
+        LibrarySection(localized("书库索引"), isLazy: false) { layout in
+            NavigationLink(value: ExploreNavigationRoute.catalog) {
+                ExploreEntryLabel(
+                    title: localized("书库索引"),
+                    artwork: .symbol("books.vertical"),
+                    layout: layout,
+                    subtitle: catalog.entries.isEmpty
+                        ? nil
+                        : String(format: localized("%d 项"), catalog.entries.count)
+                )
+            }
+            .buttonStyle(ExploreTileButtonStyle())
+            .accessibilityLabel(localized("书库索引"))
+            .accessibilityIdentifier("library.catalog")
         }
     }
 

@@ -40,6 +40,8 @@ enum ExploreNavigationRoute: Hashable {
     case ao3Probe
     /// 本地 HTML 存档：独立于书架的离线网页收藏与全屏打开。
     case htmlArchive
+    /// 远端书库索引：从 WebDAV 拉取的静态索引清单，本地浏览与刷新同步。
+    case catalog
     /// 官方模組 or 匯入的模組, from 模組.
     case moduleGroup(RuleModuleGroup)
     /// A subscribed repository's page, by its address.
@@ -57,7 +59,7 @@ enum ExploreNavigationRoute: Hashable {
             return lhsURL == rhsURL && lhsQuery == rhsQuery
         case (.sourceManager, .sourceManager), (.aggregationSettings, .aggregationSettings),
              (.subscriptions, .subscriptions), (.aiRecommendations, .aiRecommendations),
-             (.moduleManager, .moduleManager), (.ao3, .ao3), (.ao3Probe, .ao3Probe), (.htmlArchive, .htmlArchive), (.genres, .genres):
+             (.moduleManager, .moduleManager), (.ao3, .ao3), (.ao3Probe, .ao3Probe), (.htmlArchive, .htmlArchive), (.catalog, .catalog), (.genres, .genres):
             return true
         case (.moduleStore(let lhsRoute), .moduleStore(let rhsRoute)):
             return lhsRoute == rhsRoute
@@ -132,6 +134,8 @@ enum ExploreNavigationRoute: Hashable {
             hasher.combine(21)
         case .htmlArchive:
             hasher.combine(22)
+        case .catalog:
+            hasher.combine(23)
         }
     }
 }

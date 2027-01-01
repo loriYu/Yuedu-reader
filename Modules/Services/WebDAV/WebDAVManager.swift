@@ -493,6 +493,11 @@ final class WebDAVManager: @MainActor ObservableObject {
         }
     }
 
+    /// 拉取远端一个文件的原始字节（书库索引清单等），复用同一套连接认证与瞬时失败重试。
+    nonisolated func fetchFile(path: String) async throws -> Data {
+        try await get(path: path)
+    }
+
     // MARK: - Utilities
 
     /// Reads the settings on the main actor that owns them; the request is still built here,
