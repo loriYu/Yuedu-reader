@@ -32,7 +32,7 @@ enum CatalogSyncError: LocalizedError {
 /// 条目浏览（搜索 / 状态筛选 / 排序 / 分页）全部在本地完成，不触达服务端。
 @MainActor
 final class CatalogLibraryStore: ObservableObject {
-    static let shared = CatalogLibraryStore.shared
+    static let shared = CatalogLibraryStore()
 
     @Published private(set) var entries: [CatalogEntry] = []
     @Published private(set) var isRefreshing = false
