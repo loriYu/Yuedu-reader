@@ -103,7 +103,7 @@ struct ReaderQuickThemePanelView: View {
                         .onAppear { AppLogger.render("⟐ panel appear: brightnessRow +\(panelOffsetMs())ms") }
                     SourcePerfTrace.span("panel.row.background") { readingBackgroundRow }
                         .padding(.bottom, DSSpacing.lg)
-                        .onAppear { AppLogger.render("⟐ panel appear: backgroundRow +\(panelOffsetMs())ms") }
+                        .onAppear { AppLogger.render("⟐ panel appear: backgroundRow +\(panelOffsetMs())ms backgrounds=\(settings.readerCustomBackgrounds.count)") }
                     // Only under 綁定閱讀主題: without it the reader follows the device by
                     // itself and there is nothing to switch (the user's call, 2026-09-30).
                     if settings.appearanceBindReaderTheme {

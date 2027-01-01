@@ -4699,15 +4699,21 @@ final class ReaderCustomBackgroundStorageManager: Sendable {
     /// picture is for the page itself.
     func thumbnail(fileName: String) -> UIImage? {
         if let cached = thumbnails.object(forKey: fileName) { return cached }
+        let t0 = ProcessInfo.processInfo.systemUptime
         guard let url = try? fileURL(fileName: fileName),
               let image = UIImage(contentsOfFile: url.path),
               image.size.width > 0, image.size.height > 0 else {
+            let ms = (ProcessInfo.processInfo.systemUptime - t0) * 1000
+            AppLogger.parse("⏱ reader.bg.thumbnail miss/fail \(String(format: "%.0f", ms))ms file=\(fileName)")
             return nil
         }
         let scale = min(1, 360 / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let thumbnail = image.preparingThumbnail(of: size) ?? image
         thumbnails.setObject(thumbnail, forKey: fileName)
+        let ms = (ProcessInfo.processInfo.systemUptime - t0) * 1000
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        AppLogger.parse("⏱ reader.bg.thumbnail \(String(format: "%.0f", ms))ms \(Int(image.size.width))x\(Int(image.size.height)) \(bytes)B file=\(fileName)")
         return thumbnail
     }
 
