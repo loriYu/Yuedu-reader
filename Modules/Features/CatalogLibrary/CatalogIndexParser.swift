@@ -29,7 +29,7 @@ enum CatalogIndexParser {
         guard let b64 = extractBase64(html) else {
             throw CatalogIndexError.missingData
         }
-        guard let compressed = Data(base64Encoded: b64, options: .ignoreCharacterWhitespace) else {
+        guard let compressed = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else {
             throw CatalogIndexError.invalidBase64
         }
         let data: Data

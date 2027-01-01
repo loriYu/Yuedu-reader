@@ -43,6 +43,11 @@ final class CatalogLibraryStore: ObservableObject {
         loadCached()
     }
 
+    /// 由视图侧上报一条提示（失败或占位），错误状态仍归 Store 所有。
+    func reportError(_ message: String?) {
+        loadError = message
+    }
+
     // MARK: - 刷新
 
     /// 从 WebDAV 重新拉取最新版索引并覆盖本地缓存。
@@ -131,15 +136,15 @@ final class CatalogLibraryStore: ObservableObject {
 
     private func matches(_ entry: CatalogEntry, terms: [String]) -> Bool {
         let haystack = [entry.title, entry.author, entry.fileName, entry.status.rawValue,
-                        entry.relPath, entry.tags.joined(" "), entry.summary]
-            .joined(" ").lowercased()
+                        entry.relPath, entry.tags.joined(separator: " "), entry.summary]
+            .joined(separator: " ").lowercased()
         return terms.allSatisfy { haystack.contains($0.lowercased()) }
     }
 
     private func score(_ entry: CatalogEntry, terms: [String]) -> Int {
         let title = entry.title.lowercased()
         let author = entry.author.lowercased()
-        let tags = entry.tags.joined(" ").lowercased()
+        let tags = entry.tags.joined(separator: " ").lowercased()
         let summary = entry.summary.lowercased()
         var total = 0
         for term in terms {

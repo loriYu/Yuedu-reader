@@ -220,7 +220,7 @@ struct CatalogLibraryScreen: View {
 
     private func download(_ entry: CatalogEntry) {
         // 下载导入链路（小蓝 WebDAV 取 txt / 缤纷云 S3 取书）并入现有离线管线，下一步接入。
-        store.loadError = "下载导入正在接入，暂未完成：《\(entry.title)》"
+        store.reportError("下载导入正在接入，暂未完成：《\(entry.title)》")
     }
 
     // MARK: - 空态 / 错误
@@ -251,7 +251,7 @@ struct CatalogLibraryScreen: View {
             guard let url = urls.first else { return }
             try store.importLocalFile(from: url)
         } catch {
-            store.loadError = error.localizedDescription
+            store.reportError(error.localizedDescription)
         }
     }
 }
