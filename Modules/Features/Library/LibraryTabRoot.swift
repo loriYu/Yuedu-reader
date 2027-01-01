@@ -76,8 +76,7 @@ struct LibraryTabRoot: View {
                         sourcesSection
                         subscriptionsSection
                         ao3Section
-                        htmlArchiveSection
-                        catalogSection
+                        archiveAndCatalogSection
                     } else if !matchingSources.isEmpty {
                         LibrarySection(localized("來源配置")) { layout in
                             ForEach(matchingSources) { source in
@@ -315,8 +314,8 @@ struct LibraryTabRoot: View {
         }
     }
 
-    /// 本地 HTML 存档入口：独立于书架的离线网页收藏，点进去全屏打开。
-    private var htmlArchiveSection: some View {
+    /// 本地 HTML 存档与书库索引：放在同一组并排，左 HTML 存档、右数据索引，索引不单独开层级。
+    private var archiveAndCatalogSection: some View {
         LibrarySection(localized("HTML 存檔"), isLazy: false) { layout in
             NavigationLink(value: ExploreNavigationRoute.htmlArchive) {
                 ExploreEntryLabel(
@@ -331,12 +330,6 @@ struct LibraryTabRoot: View {
             .buttonStyle(ExploreTileButtonStyle())
             .accessibilityLabel(localized("HTML 存檔"))
             .accessibilityIdentifier("library.htmlArchive")
-        }
-    }
-
-    /// 远端书库索引：从 WebDAV 拉取的静态清单，本地浏览与刷新同步。
-    private var catalogSection: some View {
-        LibrarySection(localized("书库索引"), isLazy: false) { layout in
             NavigationLink(value: ExploreNavigationRoute.catalog) {
                 ExploreEntryLabel(
                     title: localized("书库索引"),

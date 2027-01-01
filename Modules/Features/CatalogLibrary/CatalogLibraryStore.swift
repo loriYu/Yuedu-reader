@@ -1,13 +1,38 @@
 import Combine
 import Foundation
 
+/// 书库索引同步失败：独立于备份账号 / 远端书库连接，文案面向索引清单场景。
+enum CatalogSyncError: LocalizedError {
+    case notConfigured
+    case invalidURL
+    case authenticationFailed
+    case notFound
+    case connectionFailed(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .notConfigured:
+            return "还没登录 WebDAV：点右上角菜单填写服务器、账号和密码。"
+        case .invalidURL:
+            return "伺服器網址格式無效"
+        case .authenticationFailed:
+            return "認證失敗，請確認帳號和密碼"
+        case .notFound:
+            return "云端找不到索引清单，检查清单路径是否正确"
+        case .connectionFailed(let code):
+            return "連線失敗（HTTP \(code)）"
+        }
+    }
+}
+
 /// 远端书库索引：条目来自小蓝云盘 WebDAV 上的一份索引 HTML，拉回后本地解析、缓存一份可离线浏览。
 ///
-/// 刷新同步：点刷新按钮 → 用现有 WebDAV 连接配置 GET 清单 HTML → 重新解析 → 覆盖缓存。
+/// 凭据独立保存：本卡片有自己的一套 WebDAV 服务器 / 账号 / 密码，与备份同步账号、远端书库连接互不影响。
+/// 刷新同步：点刷新按钮 → 用本卡片凭据 GET 清单 HTML → 重新解析 → 覆盖缓存。
 /// 条目浏览（搜索 / 状态筛选 / 排序 / 分页）全部在本地完成，不触达服务端。
 @MainActor
 final class CatalogLibraryStore: ObservableObject {
-    static let shared = CatalogLibraryStore()
+    static let shared = CatalogLibraryStore.shared
 
     @Published private(set) var entries: [CatalogEntry] = []
     @Published private(set) var isRefreshing = false
@@ -22,9 +47,43 @@ final class CatalogLibraryStore: ObservableObject {
     /// 分页：已展示条数，对齐前端 PAGE=100。
     @Published private(set) var shown = 0
 
+    /// 派生（筛选 / 搜索 / 排序）后的结果，后台算好后回写，body 只读已算好的数组。
+    @Published private(set) var derived: [CatalogEntry] = []
+    /// 完结状态计数，加载清单时一次性算好，避免 body 反复对全量 filter。
+    @Published private(set) var completedCount = 0
+    @Published private(set) var ongoingCount = 0
+    @Published private(set) var unknownCount = 0
+
+    /// 本卡片独立的 WebDAV 凭据（不复用备份账号或远端书库连接）。
+    @Published var serverUrl: String {
+        didSet { defaults.set(serverUrl, forKey: "catalog.webdav_url") }
+    }
+    @Published var username: String {
+        didSet { defaults.set(username, forKey: "catalog.webdav_username") }
+    }
+    @Published var password: String {
+        didSet { defaults.set(password, forKey: "catalog.webdav_password") }
+    }
+
     private static let pageSize = 100
     private let defaults = UserDefaults.standard
     private let defaultsIndexPathKey = "catalog.indexPath"
+    private let defaultsUrlKey = "catalog.webdav_url"
+    private let defaultsUserKey = "catalog.webdav_username"
+    private let defaultsPasswordKey = "catalog.webdav_password"
+
+    private nonisolated static let session: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 30
+        cfg.timeoutIntervalForResource = 120
+        return URLSession.trusting(cfg)
+    }()
+
+    /// 每条目预计算的小写搜索串，避免在 matches/score 里反复拼接 lowercased 字段。
+    private var haystacks: [String: String] = [:]
+    /// 派生结果指纹，相同条件下复用，避免 body 多次求值重复跑全量过滤打分。
+    private var derivedFingerprint = ""
+    private var deriveTask: Task<Void, Never>?
 
     private var cacheFileURL: URL {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -39,8 +98,23 @@ final class CatalogLibraryStore: ObservableObject {
         set { defaults.set(newValue, forKey: defaultsIndexPathKey) }
     }
 
+    /// 是否已填服务器地址（账号可空，视服务器而定）。
+    var isConfigured: Bool {
+        !serverUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// 已配置时用于界面展示的服务器 host。
+    var configuredHost: String? {
+        guard let url = URL(string: serverUrl.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        return url.host
+    }
+
     init() {
+        serverUrl = defaults.string(forKey: defaultsUrlKey) ?? ""
+        username = defaults.string(forKey: defaultsUserKey) ?? ""
+        password = defaults.string(forKey: defaultsPasswordKey) ?? ""
         loadCached()
+        recompute()
     }
 
     /// 由视图侧上报一条提示（失败或占位），错误状态仍归 Store 所有。
@@ -54,14 +128,18 @@ final class CatalogLibraryStore: ObservableObject {
     func refresh() async {
         loadError = nil
         let path = indexPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured else {
+            loadError = CatalogSyncError.notConfigured.errorDescription
+            return
+        }
         guard !path.isEmpty else {
-            loadError = "还没配置清单路径，先在右上角设置里填 WebDAV 上的索引 HTML 路径。"
+            loadError = "还没配置清单路径，先在右上角菜单填写 WebDAV 上的索引 HTML 路径。"
             return
         }
         isRefreshing = true
         defer { isRefreshing = false }
         do {
-            let data = try await WebDAVManager.shared.fetchFile(path: path)
+            let data = try await fetchIndexData(path: path)
             guard let html = String(data: data, encoding: .utf8) else {
                 throw CatalogIndexError.notIndex
             }
@@ -71,6 +149,39 @@ final class CatalogLibraryStore: ObservableObject {
             persist()
         } catch {
             loadError = error.localizedDescription
+        }
+    }
+
+    /// 独立 WebDAV GET：读本卡片凭据，Basic 认证，按状态码映射错误。
+    nonisolated private func fetchIndexData(path: String) async throws -> Data {
+        let (server, user, pass) = await MainActor.run { (self.serverUrl, self.username, self.password) }
+        let cleanBase = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = cleanBase.hasSuffix("/") ? String(cleanBase.dropLast()) : cleanBase
+        guard !base.isEmpty, let url = URL(string: base + "/" + path) else {
+            throw CatalogSyncError.invalidURL
+        }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = "GET"
+        if !user.isEmpty || !pass.isEmpty {
+            let raw = "\(user):\(pass)"
+            request.setValue("Basic " + Data(raw.utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+        }
+        do {
+            let (data, response) = try await Self.session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw CatalogSyncError.connectionFailed(0)
+            }
+            switch http.statusCode {
+            case 401: throw CatalogSyncError.authenticationFailed
+            case 404, 410: throw CatalogSyncError.notFound
+            case 200...299: return data
+            default: throw CatalogSyncError.connectionFailed(http.statusCode)
+            }
+        } catch let error as CatalogSyncError {
+            throw error
+        } catch {
+            AppLogger.error("catalog: GET \(path) failed", error: error)
+            throw CatalogSyncError.connectionFailed(-1)
         }
     }
 
@@ -88,65 +199,82 @@ final class CatalogLibraryStore: ObservableObject {
         persist()
     }
 
-    // MARK: - 派生列表
+    // MARK: - 派生列表（筛选 / 搜索 / 排序，后台计算）
 
-    var filteredEntries: [CatalogEntry] {
-        var result = entries
-        if filterStatus != .all {
-            result = result.filter { $0.status == filterStatus.status }
-        }
-        let terms = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            .components(separatedBy: .whitespaces)
-            .filter { !$0.isEmpty }
-            if !terms.isEmpty {
-                result = result.filter { matches($0, terms: terms) }
-                result.sort { score($0, terms: terms) > score($1, terms: terms) }
-            } else {
-                result.sort { compare($0, $1, by: sortKey, ascending: sortAscending) }
-            }
-        return result
-    }
+    var filteredEntries: [CatalogEntry] { derived }
 
     /// 分页后当前可见的条目。
     var visibleEntries: [CatalogEntry] {
-        let all = filteredEntries
-        let end = min(shown, all.count)
-        return Array(all.prefix(end))
+        let end = min(shown, derived.count)
+        return Array(derived.prefix(end))
     }
 
-    var hasMore: Bool { shown < filteredEntries.count }
+    var hasMore: Bool { shown < derived.count }
 
     func loadMore() {
         guard hasMore else { return }
-        shown = min(shown + Self.pageSize, filteredEntries.count)
+        shown = min(shown + Self.pageSize, derived.count)
     }
 
     func resetPagination() {
-        shown = min(Self.pageSize, filteredEntries.count)
+        shown = min(Self.pageSize, derived.count)
     }
 
-    // MARK: - 计数
+    /// 查询 / 筛选 / 排序变化时调用：指纹命中复用，否则后台重算后回写。
+    func recompute() {
+        let terms = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .whitespaces)
+            .filter { !$0.isEmpty }
+        let fingerprint = "\(entries.count)|\(filterStatus.rawValue)|\(sortKey.rawValue)|\(sortAscending)|\(terms.joined(separator: " "))"
+        guard fingerprint != derivedFingerprint else { return }
+        derivedFingerprint = fingerprint
+        deriveTask?.cancel()
 
-    var total: Int { entries.count }
-    var completedCount: Int { entries.filter { $0.status == .completed }.count }
-    var ongoingCount: Int { entries.filter { $0.status == .ongoing }.count }
-    var unknownCount: Int { entries.filter { $0.status == .unknown }.count }
+        let base = entries
+        let haystackMap = haystacks
+        let filter = filterStatus
+        let sortKey = sortKey
+        let ascending = sortAscending
+        let terms = terms
 
-    // MARK: - 匹配与打分（对齐前端 apply()/score()）
-
-    private func matches(_ entry: CatalogEntry, terms: [String]) -> Bool {
-        let haystack = [entry.title, entry.author, entry.fileName, entry.status.rawValue,
-                        entry.relPath, entry.tags.joined(separator: " "), entry.summary]
-            .joined(separator: " ").lowercased()
-        return terms.allSatisfy { haystack.contains($0.lowercased()) }
+        deriveTask = Task { @MainActor in
+            let result = await Task.detached {
+                Self.compute(base: base, haystacks: haystackMap, filter: filter,
+                             sortKey: sortKey, ascending: ascending, terms: terms)
+            }.value
+            if !Task.isCancelled {
+                derived = result
+                resetPagination()
+            }
+        }
     }
 
-    private func score(_ entry: CatalogEntry, terms: [String]) -> Int {
+    private static func compute(base: [CatalogEntry], haystacks: [String: String], filter: CatalogFilter,
+                                sortKey: CatalogSortKey, ascending: Bool, terms: [String]) -> [CatalogEntry] {
+        var result = base
+        if filter != .all {
+            result = result.filter { $0.status == filter.status }
+        }
+        if !terms.isEmpty {
+            result = result.filter { matches($0, haystack: haystacks[$0.id], terms: terms) }
+            result.sort { score($0, haystack: haystacks[$0.id], terms: terms) > score($1, haystack: haystacks[$1.id], terms: terms) }
+        } else {
+            result.sort { compare($0, $1, by: sortKey, ascending: ascending) }
+        }
+        return result
+    }
+
+    private static func matches(_ entry: CatalogEntry, haystack: String?, terms: [String]) -> Bool {
+        let hay = haystack ?? entry.searchHaystack
+        return terms.allSatisfy { hay.contains($0.lowercased()) }
+    }
+
+    private static func score(_ entry: CatalogEntry, haystack: String?, terms: [String]) -> Int {
+        var total = 0
         let title = entry.title.lowercased()
         let author = entry.author.lowercased()
         let tags = entry.tags.joined(separator: " ").lowercased()
         let summary = entry.summary.lowercased()
-        var total = 0
         for term in terms {
             let t = term.lowercased()
             if title == t { total += 120 }
@@ -159,7 +287,7 @@ final class CatalogLibraryStore: ObservableObject {
         return total
     }
 
-    private func compare(_ a: CatalogEntry, _ b: CatalogEntry, by key: CatalogSortKey, ascending: Bool) -> Bool {
+    private static func compare(_ a: CatalogEntry, _ b: CatalogEntry, by key: CatalogSortKey, ascending: Bool) -> Bool {
         let result: Bool
         switch key {
         case .updatedAt:
@@ -176,11 +304,35 @@ final class CatalogLibraryStore: ObservableObject {
         return ascending ? result : !result
     }
 
+    // MARK: - 计数
+
+    var total: Int { entries.count }
+
+    private func recount(_ parsed: [CatalogEntry]) {
+        var completed = 0, ongoing = 0, unknown = 0
+        for entry in parsed {
+            switch entry.status {
+            case .completed: completed += 1
+            case .ongoing: ongoing += 1
+            case .unknown: unknown += 1
+            }
+        }
+        completedCount = completed
+        ongoingCount = ongoing
+        unknownCount = unknown
+    }
+
     // MARK: - 持久化
 
     private func applyEntries(_ parsed: [CatalogEntry]) {
         entries = parsed
-        resetPagination()
+        recount(parsed)
+        var stacks: [String: String] = [:]
+        for entry in parsed {
+            stacks[entry.id] = entry.searchHaystack
+        }
+        haystacks = stacks
+        recompute()
     }
 
     private func persist() {
@@ -197,10 +349,23 @@ final class CatalogLibraryStore: ObservableObject {
             let data = try Data(contentsOf: cacheFileURL)
             let cached = try JSONDecoder().decode([CatalogEntry].self, from: data)
             entries = cached
-            resetPagination()
+            recount(cached)
+            var stacks: [String: String] = [:]
+            for entry in cached {
+                stacks[entry.id] = entry.searchHaystack
+            }
+            haystacks = stacks
         } catch {
             entries = []
         }
+    }
+}
+
+extension CatalogEntry {
+    /// 预计算的小写搜索串，供匹配打分使用（不参与持久化编码）。
+    fileprivate var searchHaystack: String {
+        [title, author, fileName, status.rawValue, relPath, tags.joined(separator: " "), summary]
+            .joined(separator: " ").lowercased()
     }
 }
 

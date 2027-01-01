@@ -11,6 +11,10 @@ struct CatalogLibraryScreen: View {
     @State private var pathDraft = ""
     @State private var showFileImporter = false
     @State private var copiedID: String?
+    @State private var showLoginSheet = false
+    @State private var loginUrlDraft = ""
+    @State private var loginUserDraft = ""
+    @State private var loginPasswordDraft = ""
 
     var body: some View {
         ScrollView {
@@ -48,6 +52,12 @@ struct CatalogLibraryScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
+                        openLogin()
+                    } label: {
+                        Label(store.isConfigured ? "WebDAV 账号（已配置）" : "WebDAV 登录",
+                              systemImage: "person.badge.key")
+                    }
+                    Button {
                         pathDraft = store.indexPath
                         showPathAlert = true
                     } label: {
@@ -82,6 +92,13 @@ struct CatalogLibraryScreen: View {
         } message: {
             Text("小蓝云盘上索引 HTML 的 WebDAV 相对路径，保存后立即拉取最新版。")
         }
+        .sheet(isPresented: $showLoginSheet) {
+            loginSheet
+        }
+        .onChange(of: store.query) { _, _ in store.recompute() }
+        .onChange(of: store.filterStatus) { _, _ in store.recompute() }
+        .onChange(of: store.sortKey) { _, _ in store.recompute() }
+        .onChange(of: store.sortAscending) { _, _ in store.recompute() }
     }
 
     // MARK: - 头部统计
@@ -93,7 +110,12 @@ struct CatalogLibraryScreen: View {
                     .font(.caption)
                     .foregroundStyle(DSColor.textSecondary)
             } else {
-                Text("缓存索引，点右上角刷新从云盘同步")
+                Text(store.isConfigured ? "缓存索引，点右上角刷新从云盘同步" : "还没登录 WebDAV，点右上角菜单填写服务器和账号")
+                    .font(.caption)
+                    .foregroundStyle(DSColor.textSecondary)
+            }
+            if let host = store.configuredHost {
+                Text("服务器 \(host)")
                     .font(.caption)
                     .foregroundStyle(DSColor.textSecondary)
             }
@@ -229,7 +251,9 @@ struct CatalogLibraryScreen: View {
         ContentUnavailableView {
             UnavailableLabel("还没有索引", systemImage: "books.vertical")
         } description: {
-            Text("点右上角刷新从 WebDAV 拉取书库索引，或导入一份本地索引 HTML 先离线查看。")
+            Text(store.isConfigured
+                 ? "点右上角刷新从 WebDAV 拉取书库索引，或导入一份本地索引 HTML 先离线查看。"
+                 : "先点右上角菜单填写 WebDAV 服务器、账号和密码，再刷新拉取书库索引；也可导入一份本地索引 HTML 先离线查看。")
                 .foregroundStyle(DSColor.textSecondary)
         }
     }
@@ -241,6 +265,57 @@ struct CatalogLibraryScreen: View {
             .padding(DSSpacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    // MARK: - 登录
+
+    private func openLogin() {
+        loginUrlDraft = store.serverUrl
+        loginUserDraft = store.username
+        loginPasswordDraft = store.password
+        showLoginSheet = true
+    }
+
+    private var loginSheet: some View {
+        NavigationStack {
+            Form {
+                Section(header: Text("WebDAV 服务器").foregroundStyle(DSColor.textSecondary)) {
+                    HStack {
+                        Text("网址").foregroundStyle(DSColor.textSecondary)
+                        TextField("https://example.com/dav", text: $loginUrlDraft)
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
+                            .keyboardType(.URL)
+                    }
+                    HStack {
+                        Text("账号").foregroundStyle(DSColor.textSecondary)
+                        TextField("用户名", text: $loginUserDraft)
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
+                    }
+                    HStack {
+                        Text("密码").foregroundStyle(DSColor.textSecondary)
+                        SecureField("密码", text: $loginPasswordDraft)
+                    }
+                }
+            }
+            .navigationTitle("WebDAV 登录")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showLoginSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        store.serverUrl = loginUrlDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        store.username = loginUserDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        store.password = loginPasswordDraft
+                        showLoginSheet = false
+                        Task { await store.refresh() }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - 导入
