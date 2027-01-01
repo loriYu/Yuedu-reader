@@ -83,23 +83,11 @@ struct ReaderQuickThemePanelView: View {
             // sizes that content is taller than any detent.
             ScrollView {
                 VStack(alignment: .leading, spacing: DSSpacing.lg) {
-                    typeAndPageTurnRow
-                        .onAppear { AppLogger.render("⟐ panel appear: typeRow") }
-                    styleAndFontRow
-                        .onAppear { AppLogger.render("⟐ panel appear: styleRow") }
-                    brightnessSlider
-                        .onAppear { AppLogger.render("⟐ panel appear: brightnessRow") }
-                    readingBackgroundRow
-                        .padding(.bottom, DSSpacing.lg)
-                        .onAppear { AppLogger.render("⟐ panel appear: backgroundRow") }
-                    // Only under 綁定閱讀主題: without it the reader follows the device by
-                    // itself and there is nothing to switch (the user's call, 2026-09-30).
-                    if settings.appearanceBindReaderTheme {
-                        followSystemAppearanceToggle
-                            .onAppear { AppLogger.render("⟐ panel appear: followToggle") }
-                    }
-                    quickActionRow
-                        .onAppear { AppLogger.render("⟐ panel appear: actionRow") }
+                    // TEMP perf bisect: panel content reduced to a plain text row to
+                    // tell a slow sheet/container from a slow panel view. Revert after the check.
+                    Text("二分对照：最简面板")
+                        .font(DSFont.footnote)
+                        .onAppear { AppLogger.render("⟐ panel appear: minimalText") }
                 }
                 .padding(.horizontal, DSSpacing.xl)
                 .padding(.top, DSSpacing.xl)
