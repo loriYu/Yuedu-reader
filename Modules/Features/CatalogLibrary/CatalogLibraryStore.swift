@@ -248,7 +248,7 @@ final class CatalogLibraryStore: ObservableObject {
         }
     }
 
-    private static func compute(base: [CatalogEntry], haystacks: [String: String], filter: CatalogFilter,
+    private nonisolated static func compute(base: [CatalogEntry], haystacks: [String: String], filter: CatalogFilter,
                                 sortKey: CatalogSortKey, ascending: Bool, terms: [String]) -> [CatalogEntry] {
         var result = base
         if filter != .all {
@@ -263,12 +263,12 @@ final class CatalogLibraryStore: ObservableObject {
         return result
     }
 
-    private static func matches(_ entry: CatalogEntry, haystack: String?, terms: [String]) -> Bool {
+    private nonisolated static func matches(_ entry: CatalogEntry, haystack: String?, terms: [String]) -> Bool {
         let hay = haystack ?? entry.searchHaystack
         return terms.allSatisfy { hay.contains($0.lowercased()) }
     }
 
-    private static func score(_ entry: CatalogEntry, haystack: String?, terms: [String]) -> Int {
+    private nonisolated static func score(_ entry: CatalogEntry, haystack: String?, terms: [String]) -> Int {
         var total = 0
         let title = entry.title.lowercased()
         let author = entry.author.lowercased()
@@ -286,7 +286,7 @@ final class CatalogLibraryStore: ObservableObject {
         return total
     }
 
-    private static func compare(_ a: CatalogEntry, _ b: CatalogEntry, by key: CatalogSortKey, ascending: Bool) -> Bool {
+    private nonisolated static func compare(_ a: CatalogEntry, _ b: CatalogEntry, by key: CatalogSortKey, ascending: Bool) -> Bool {
         let result: Bool
         switch key {
         case .updatedAt:
