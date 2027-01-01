@@ -129,13 +129,16 @@ final class CatalogLibraryStore: ObservableObject {
         loadError = nil
         let path = indexPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isConfigured else {
+            AppLogger.info("catalog: refresh 跳过 —— 未登录 WebDAV")
             loadError = CatalogSyncError.notConfigured.errorDescription
             return
         }
         guard !path.isEmpty else {
+            AppLogger.info("catalog: refresh 跳过 —— 清单路径为空")
             loadError = "还没配置清单路径，先在右上角菜单填写 WebDAV 上的索引 HTML 路径。"
             return
         }
+        AppLogger.info("catalog: refresh start path=\(path)")
         isRefreshing = true
         defer { isRefreshing = false }
         do {
@@ -147,7 +150,9 @@ final class CatalogLibraryStore: ObservableObject {
             applyEntries(parsed)
             lastSyncDate = Date()
             persist()
+            AppLogger.info("catalog: refresh ok entries=\(parsed.count) bytes=\(data.count)")
         } catch {
+            AppLogger.error("catalog: refresh failed", error: error)
             loadError = error.localizedDescription
         }
     }
@@ -172,10 +177,16 @@ final class CatalogLibraryStore: ObservableObject {
                 throw CatalogSyncError.connectionFailed(0)
             }
             switch http.statusCode {
-            case 401: throw CatalogSyncError.authenticationFailed
-            case 404, 410: throw CatalogSyncError.notFound
+            case 401:
+                AppLogger.info("catalog: GET \(path) → 401 认证失败")
+                throw CatalogSyncError.authenticationFailed
+            case 404, 410:
+                AppLogger.info("catalog: GET \(path) → \(http.statusCode) 清单不存在")
+                throw CatalogSyncError.notFound
             case 200...299: return data
-            default: throw CatalogSyncError.connectionFailed(http.statusCode)
+            default:
+                AppLogger.info("catalog: GET \(path) → \(http.statusCode) 未预期状态码")
+                throw CatalogSyncError.connectionFailed(http.statusCode)
             }
         } catch let error as CatalogSyncError {
             throw error
@@ -197,6 +208,7 @@ final class CatalogLibraryStore: ObservableObject {
         applyEntries(parsed)
         lastSyncDate = Date()
         persist()
+        AppLogger.info("catalog: 本地导入 ok entries=\(parsed.count)")
     }
 
     // MARK: - 派生列表（筛选 / 搜索 / 排序，后台计算）

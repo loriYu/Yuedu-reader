@@ -242,6 +242,7 @@ struct CatalogLibraryScreen: View {
 
     private func download(_ entry: CatalogEntry) {
         // 下载导入链路（小蓝 WebDAV 取 txt / 缤纷云 S3 取书）并入现有离线管线，下一步接入。
+        AppLogger.info("catalog: 下载点击占位 title=\(entry.title) drive=\(entry.drive)")
         store.reportError("下载导入正在接入，暂未完成：《\(entry.title)》")
     }
 
