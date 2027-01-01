@@ -111,9 +111,14 @@ class BookStore: @MainActor ObservableObject, BookProvider {
     private var derivedShelf: ShelfDerivation {
         let revision = mutationRevision
         if let derived = shelfDerivation.withLock({ $0 }), derived.revision == revision { return derived }
-        let derived = ShelfDerivation(revision: revision, books: records.filter(\.isInBookshelf))
+        let derived = ShelfDerivation(revision: revision, books: records.filter { $0.isInBookshelf && !Self.isTrashedAO3($0) })
         shelfDerivation.withLock { $0 = derived }
         return derived
+    }
+
+    /// 回收站中的 AO3 本：书架派生列表不展示，记录层仍保留、可在回收站恢复/彻底删除。
+    private static func isTrashedAO3(_ book: ReadingBook) -> Bool {
+        book.ao3?.trashedAt != nil
     }
 
     /// `CopyLookup` (unified library 2c), memoized like `derivedShelf`: per `mutationRevision`
