@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 全屏打开一条本地 HTML 存档：左上角关闭退回列表，工具栏可把文件分享出去。
+/// 全屏打开一条本地 HTML 存档：不保留导航栏白条，关闭/分享以悬浮按钮叠在网页之上。
 struct HTMLArchiveReaderScreen: View {
     @ObservedObject var store: HTMLArchiveStore
     let entry: HTMLArchiveEntry
@@ -10,11 +10,13 @@ struct HTMLArchiveReaderScreen: View {
     @State private var loadError: String?
 
     var body: some View {
-        NavigationStack {
+        ZStack(alignment: .top) {
+            DSColor.background.ignoresSafeArea()
+
             Group {
                 if let html {
                     HTMLArchiveWebView(html: html)
-                        .ignoresSafeArea(edges: .bottom)
+                        .ignoresSafeArea(edges: .vertical)
                 } else if let loadError {
                     ContentUnavailableView {
                         UnavailableLabel(localized("打不開"), systemImage: "doc.text")
@@ -25,28 +27,33 @@ struct HTMLArchiveReaderScreen: View {
                     ProgressView()
                 }
             }
-            .navigationTitle(entry.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel(localized("關閉"))
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        share()
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel(localized("分享"))
-                }
-            }
+
+            overlayBar
         }
+        .statusBarHidden(true)
         .task { await load() }
+    }
+
+    private var overlayBar: some View {
+        HStack {
+            overlayButton(icon: "xmark", label: localized("關閉")) { dismiss() }
+            Spacer()
+            overlayButton(icon: "square.and.arrow.up", label: localized("分享")) { share() }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+
+    private func overlayButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(DSColor.textPrimary)
+                .frame(width: 38, height: 38)
+                .background(.ultraThinMaterial)
+                .clipShape(Circle())
+        }
+        .accessibilityLabel(label)
     }
 
     private func load() async {
