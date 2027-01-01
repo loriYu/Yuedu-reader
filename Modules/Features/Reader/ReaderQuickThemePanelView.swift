@@ -71,6 +71,18 @@ struct ReaderQuickThemePanelView: View {
     @State private var contentHeight = DSLayout.readerQuickPanelSheetHeight
     @State private var bottomSafeAreaInset: CGFloat = 0
 
+    /// Uptime stamp taken when this panel's view is first instantiated. The exported
+    /// diagnostic log truncates the wall-clock timestamp to a second, so every row's
+    /// `onAppear` lands on the same second and the order cannot be read off the line.
+    /// Reporting each row as an offset from this stamp keeps the relative order and the
+    /// per-row delay in the message body itself.
+    @State private var bornAt: TimeInterval = ProcessInfo.processInfo.systemUptime
+
+    /// Milliseconds between panel instantiation and now, as a logged offset string.
+    private func panelOffsetMs() -> String {
+        String(format: "%.0f", (ProcessInfo.processInfo.systemUptime - bornAt) * 1000)
+    }
+
     private let minFontSize = GlobalSettings.readerFontSizeRange.lowerBound
     private let maxFontSize = GlobalSettings.readerFontSizeRange.upperBound
 
@@ -83,23 +95,23 @@ struct ReaderQuickThemePanelView: View {
             // sizes that content is taller than any detent.
             ScrollView {
                 VStack(alignment: .leading, spacing: DSSpacing.lg) {
-                    typeAndPageTurnRow
-                        .onAppear { AppLogger.render("⟐ panel appear: typeRow") }
-                    styleAndFontRow
-                        .onAppear { AppLogger.render("⟐ panel appear: styleRow") }
-                    brightnessSlider
-                        .onAppear { AppLogger.render("⟐ panel appear: brightnessRow") }
-                    readingBackgroundRow
+                    SourcePerfTrace.span("panel.row.type") { typeAndPageTurnRow }
+                        .onAppear { AppLogger.render("⟐ panel appear: typeRow +\(panelOffsetMs())ms") }
+                    SourcePerfTrace.span("panel.row.style") { styleAndFontRow }
+                        .onAppear { AppLogger.render("⟐ panel appear: styleRow +\(panelOffsetMs())ms") }
+                    SourcePerfTrace.span("panel.row.brightness") { brightnessSlider }
+                        .onAppear { AppLogger.render("⟐ panel appear: brightnessRow +\(panelOffsetMs())ms") }
+                    SourcePerfTrace.span("panel.row.background") { readingBackgroundRow }
                         .padding(.bottom, DSSpacing.lg)
-                        .onAppear { AppLogger.render("⟐ panel appear: backgroundRow") }
+                        .onAppear { AppLogger.render("⟐ panel appear: backgroundRow +\(panelOffsetMs())ms") }
                     // Only under 綁定閱讀主題: without it the reader follows the device by
                     // itself and there is nothing to switch (the user's call, 2026-09-30).
                     if settings.appearanceBindReaderTheme {
-                        followSystemAppearanceToggle
-                            .onAppear { AppLogger.render("⟐ panel appear: followToggle") }
+                        SourcePerfTrace.span("panel.row.follow") { followSystemAppearanceToggle }
+                            .onAppear { AppLogger.render("⟐ panel appear: followToggle +\(panelOffsetMs())ms") }
                     }
-                    quickActionRow
-                        .onAppear { AppLogger.render("⟐ panel appear: actionRow") }
+                    SourcePerfTrace.span("panel.row.action") { quickActionRow }
+                        .onAppear { AppLogger.render("⟐ panel appear: actionRow +\(panelOffsetMs())ms") }
                 }
                 .padding(.horizontal, DSSpacing.xl)
                 .padding(.top, DSSpacing.xl)
@@ -167,7 +179,7 @@ struct ReaderQuickThemePanelView: View {
             : [.large])
         .presentationDragIndicator(.visible)
         }
-        .onAppear { AppLogger.render("⟐ quick panel appear") }
+        .onAppear { AppLogger.render("⟐ quick panel appear +\(panelOffsetMs())ms") }
     }
 
     // MARK: - 字級 + 翻頁
