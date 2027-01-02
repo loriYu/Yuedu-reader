@@ -14,12 +14,12 @@ struct CatalogCard: View {
             HStack(alignment: .top, spacing: DSSpacing.sm) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.title)
-                        .font(.body.weight(.semibold))
+                        .font(DSFont.headline)
                         .foregroundStyle(DSColor.textPrimary)
                         .lineLimit(2)
                     if !entry.displayFileName.isEmpty {
                         Text(entry.displayFileName)
-                            .font(.caption)
+                            .font(DSFont.caption)
                             .foregroundStyle(DSColor.textSecondary)
                             .lineLimit(1)
                     }
@@ -27,7 +27,7 @@ struct CatalogCard: View {
                 Spacer(minLength: DSSpacing.sm)
                 Button(action: onDownload) {
                     Text("下载")
-                        .font(.footnote)
+                        .font(DSFont.footnote)
                         .padding(.horizontal, DSSpacing.sm)
                         .padding(.vertical, DSSpacing.xs)
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(DSColor.separator, lineWidth: 1))
@@ -38,17 +38,17 @@ struct CatalogCard: View {
 
             HStack(spacing: DSSpacing.sm) {
                 Text(entry.author.isEmpty ? "—" : entry.author)
-                    .font(.footnote)
+                    .font(DSFont.footnote)
                     .foregroundStyle(DSColor.textPrimary)
                 statusBadge
                 if entry.sizeBytes > 0 {
                     Text("大小 \(CatalogEntry.formatSize(entry.sizeBytes))")
-                        .font(.caption)
+                        .font(DSFont.caption)
                         .foregroundStyle(DSColor.textSecondary)
                 }
                 if entry.wordCount > 0 {
                     Text("\(CatalogEntry.formatWordCount(entry.wordCount))字")
-                        .font(.caption)
+                        .font(DSFont.caption)
                         .foregroundStyle(DSColor.textSecondary)
                 }
             }
@@ -61,23 +61,23 @@ struct CatalogCard: View {
                 VStack(alignment: .leading, spacing: DSSpacing.xs) {
                     if !entry.summary.isEmpty {
                         Text(entry.summary)
-                            .font(.footnote)
+                            .font(DSFont.footnote)
                             .foregroundStyle(DSColor.textSecondary)
                             .lineLimit(nil)
                     }
                     if !entry.latestChapter.isEmpty {
                         Text("更新至 \(entry.latestChapter)")
-                            .font(.caption)
+                            .font(DSFont.caption)
                             .foregroundStyle(DSColor.textSecondary)
                     }
                     if entry.chapterCount > 0 {
                         Text("章节 \(entry.chapterCount)")
-                            .font(.caption)
+                            .font(DSFont.caption)
                             .foregroundStyle(DSColor.textSecondary)
                     }
                     if !entry.relPath.isEmpty {
                         Text(entry.relPath)
-                            .font(.caption)
+                            .font(DSFont.caption)
                             .foregroundStyle(DSColor.textSecondary)
                     }
                 }
@@ -87,7 +87,7 @@ struct CatalogCard: View {
             HStack(spacing: DSSpacing.sm) {
                 Button(action: onToggle) {
                     Text(entry.summary.isEmpty ? "展开详情" : "展开简介")
-                        .font(.footnote)
+                        .font(DSFont.footnote)
                         .padding(.horizontal, DSSpacing.sm)
                         .padding(.vertical, DSSpacing.xs)
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(DSColor.separator, lineWidth: 1))
@@ -97,7 +97,7 @@ struct CatalogCard: View {
 
                 Button(action: onCopy) {
                     Text(copied ? "已复制" : "复制路径")
-                        .font(.footnote)
+                        .font(DSFont.footnote)
                         .padding(.horizontal, DSSpacing.sm)
                         .padding(.vertical, DSSpacing.xs)
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(DSColor.separator, lineWidth: 1))
@@ -114,7 +114,7 @@ struct CatalogCard: View {
 
     private var statusBadge: some View {
         Text(entry.status.rawValue)
-            .font(.caption)
+            .font(DSFont.caption)
             .padding(.horizontal, DSSpacing.xs)
             .padding(.vertical, 2)
             .background(statusColor.opacity(0.12), in: Capsule())
@@ -133,7 +133,7 @@ struct CatalogCard: View {
         HStack(spacing: DSSpacing.xs) {
             ForEach(entry.tags, id: \.self) { tag in
                 Text(tag)
-                    .font(.caption)
+                    .font(DSFont.caption)
                     .padding(.horizontal, DSSpacing.xs)
                     .padding(.vertical, 1)
                     .background(DSColor.groupedBackground, in: Capsule())

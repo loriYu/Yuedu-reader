@@ -107,16 +107,16 @@ struct CatalogLibraryScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             if let last = store.lastSyncDate {
                 Text("上次同步 \(last.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption)
+                    .font(DSFont.caption)
                     .foregroundStyle(DSColor.textSecondary)
             } else {
                 Text(store.isConfigured ? "缓存索引，点右上角刷新从云盘同步" : "还没登录 WebDAV，点右上角菜单填写服务器和账号")
-                    .font(.caption)
+                    .font(DSFont.caption)
                     .foregroundStyle(DSColor.textSecondary)
             }
             if let host = store.configuredHost {
                 Text("服务器 \(host)")
-                    .font(.caption)
+                    .font(DSFont.caption)
                     .foregroundStyle(DSColor.textSecondary)
             }
             HStack(spacing: DSSpacing.md) {
@@ -125,7 +125,7 @@ struct CatalogLibraryScreen: View {
                 stat("未完结 \(store.ongoingCount)", .orange)
                 stat("未知 \(store.unknownCount)", .gray)
             }
-            .font(.subheadline)
+            .font(DSFont.subheadline)
         }
         .padding(.top, DSSpacing.sm)
     }
@@ -158,7 +158,7 @@ struct CatalogLibraryScreen: View {
     private func chip(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.footnote)
+                .font(DSFont.footnote)
                 .padding(.horizontal, DSSpacing.sm)
                 .padding(.vertical, DSSpacing.xs)
                 .background(selected ? DSColor.accentLight : DSColor.neutralControlFill,
@@ -186,15 +186,15 @@ struct CatalogLibraryScreen: View {
             } label: {
                 HStack(spacing: 4) {
                     Text("按\(store.sortKey.label)")
-                    Image(systemName: "chevron.down").font(.caption)
+                    Image(systemName: "chevron.down").font(DSFont.caption)
                 }
-                .font(.footnote)
+                .font(DSFont.footnote)
                 .foregroundStyle(DSColor.textSecondary)
             }
             Spacer()
             if !store.query.isEmpty {
                 Text("命中 \(store.filteredEntries.count) 本")
-                    .font(.caption)
+                    .font(DSFont.caption)
                     .foregroundStyle(DSColor.textSecondary)
             }
         }
@@ -219,7 +219,7 @@ struct CatalogLibraryScreen: View {
                     store.loadMore()
                 } label: {
                     Text("加载更多（已显示 \(store.visibleEntries.count) / \(store.filteredEntries.count)）")
-                        .font(.footnote)
+                        .font(DSFont.footnote)
                         .foregroundStyle(DSColor.accent)
                 }
                 .padding(.top, DSSpacing.xs)
@@ -261,7 +261,7 @@ struct CatalogLibraryScreen: View {
 
     private func errorBanner(_ message: String) -> some View {
         Text(message)
-            .font(.footnote)
+            .font(DSFont.footnote)
             .foregroundStyle(.red)
             .padding(DSSpacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
