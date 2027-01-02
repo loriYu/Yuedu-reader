@@ -65,6 +65,9 @@ struct ReaderQuickThemePanelView: View {
     @Environment(\.colorScheme) private var colorScheme
     /// The saved-background page pushed in this panel's own navigation.
     @State private var backgroundEditor: ReaderBackgroundEditorRoute?
+    /// Saved backgrounds beyond the first few are folded behind a 更多 button, so the
+    /// panel's first open only decodes the few visible thumbnails instead of every saved one.
+    @State private var backgroundsExpanded = false
     /// Measured height of the panel's own content, so the sheet is exactly as tall
     /// as what it holds. A fixed detent left a band of dead space under the last
     /// row whenever the content came out shorter than the constant.
@@ -332,10 +335,28 @@ struct ReaderQuickThemePanelView: View {
 
     // MARK: - Reading backgrounds
 
-    /// One scrolling row, not the 3×2 paged grid this replaced: the four built-in
-    /// backgrounds, then every saved one, each by name, then 自定義 to make another.
+    /// How many saved backgrounds the folded horizontal strip shows before the 更多 tile.
+    private static let foldedBackgroundLimit = 3
+
+    private static let backgroundGridColumns: [GridItem] = [
+        GridItem(.adaptive(minimum: DSLayout.readerQuickPanelBackgroundTileWidth),
+                 spacing: DSSpacing.md, alignment: .top)
+    ]
+
+    /// Built-in backgrounds in one scrolling strip; saved backgrounds start folded to
+    /// the first few (the worn one pinned into view even if it would fall outside the
+    /// limit), behind a 更多 tile that unfolds the rest into a grid. Folding keeps the
+    /// panel's first open from decoding every saved thumbnail.
     private var readingBackgroundRow: some View {
         let resolution = settings.readerBackgroundResolution(mode: settings.readerMode, wornTheme: readerTheme)
+        let allCustom = settings.readerCustomBackgrounds
+        let selectedID = resolution.customBackground?.id
+        // Pin the worn background into the folded set so the current pick is never hidden.
+        let pinned = allCustom.filter { $0.id == selectedID }
+        let rest = allCustom.filter { $0.id != selectedID }
+        let folded = Array((pinned + rest).prefix(Self.foldedBackgroundLimit))
+        let hasMore = allCustom.count > Self.foldedBackgroundLimit
+
         return VStack(alignment: .leading, spacing: DSSpacing.sm) {
             Text(localized("閱讀背景"))
                 .font(DSFont.footnote)
@@ -347,15 +368,42 @@ struct ReaderQuickThemePanelView: View {
                         readingBackgroundButton(background, resolution: resolution)
                             .frame(width: DSLayout.readerQuickPanelBackgroundTileWidth)
                     }
-                    ForEach(settings.readerCustomBackgrounds) { background in
-                        savedBackgroundButton(background, resolution: resolution)
-                            .frame(width: DSLayout.readerQuickPanelBackgroundTileWidth)
-                    }
                     newBackgroundButton
                         .frame(width: DSLayout.readerQuickPanelBackgroundTileWidth)
                 }
                 .padding(.vertical, DSSpacing.xs)
                 .padding(.horizontal, 2)
+            }
+
+            if backgroundsExpanded {
+                LazyVGrid(columns: Self.backgroundGridColumns, spacing: DSSpacing.md) {
+                    ForEach(allCustom) { background in
+                        savedBackgroundButton(background, resolution: resolution)
+                            .frame(width: DSLayout.readerQuickPanelBackgroundTileWidth)
+                    }
+                }
+                Button {
+                    backgroundsExpanded = false
+                } label: {
+                    Label(localized("收起"), systemImage: "chevron.up")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(DSColor.textSecondary)
+                .padding(.top, DSSpacing.xs)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: DSSpacing.md) {
+                        ForEach(folded) { background in
+                            savedBackgroundButton(background, resolution: resolution)
+                                .frame(width: DSLayout.readerQuickPanelBackgroundTileWidth)
+                        }
+                        if hasMore {
+                            moreBackgroundsButton
+                        }
+                    }
+                    .padding(.vertical, DSSpacing.xs)
+                    .padding(.horizontal, 2)
+                }
             }
         }
     }
@@ -475,6 +523,34 @@ struct ReaderQuickThemePanelView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(localized("自定義"))
+    }
+
+    /// Folded-strip tile that unfolds the remaining saved backgrounds into the grid.
+    private var moreBackgroundsButton: some View {
+        Button {
+            backgroundsExpanded = true
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: DSRadius.xxl, style: .continuous)
+                    .fill(DSColor.neutralControlFill)
+                VStack(spacing: DSSpacing.xs) {
+                    Image(systemName: "ellipsis")
+                        .font(DSFont.title2.weight(.semibold))
+                        .accessibilityHidden(true)
+                    Text(localized("更多"))
+                        .font(DSFont.subheadline)
+                }
+                .foregroundStyle(DSColor.textPrimary)
+            }
+            .frame(width: DSLayout.readerQuickPanelBackgroundTileWidth,
+                   height: DSLayout.readerQuickPanelReadingBackgroundTileHeight)
+            .overlay(
+                RoundedRectangle(cornerRadius: DSRadius.xxl, style: .continuous)
+                    .stroke(DSColor.separator, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(localized("更多"))
     }
 
     // MARK: - 快捷動作
