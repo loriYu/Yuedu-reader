@@ -261,7 +261,7 @@ final class CatalogLibraryStore: ObservableObject {
             tmpURL = tmp
 
             let book = try await LocalBookImportService.importBook(
-                at: tmp, store: store, title: entry.title, author: entry.author)
+                at: tmp, title: entry.title, author: entry.author, store: store)
             var tagged = book
             tagged.catalogSource = CatalogBookSource(
                 relPath: entry.relPath, drive: entry.drive, downloadedAt: Date())
