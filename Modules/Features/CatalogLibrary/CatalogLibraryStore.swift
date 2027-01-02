@@ -8,6 +8,7 @@ enum CatalogSyncError: LocalizedError {
     case authenticationFailed
     case notFound
     case connectionFailed(Int)
+    case unsupportedFormat
 
     var errorDescription: String? {
         switch self {
@@ -21,6 +22,8 @@ enum CatalogSyncError: LocalizedError {
             return "云端找不到索引清单，检查清单路径是否正确"
         case .connectionFailed(let code):
             return "連線失敗（HTTP \(code)）"
+        case .unsupportedFormat:
+            return "此文件格式暂不支持导入"
         }
     }
 }
@@ -38,6 +41,11 @@ final class CatalogLibraryStore: ObservableObject {
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastSyncDate: Date?
     @Published private(set) var loadError: String?
+
+    /// 正在下载的条目 relPath 集合（用于按钮进度态）。
+    @Published private(set) var downloadingRelPaths: Set<String> = []
+    /// 已通过本渠道下载入库的 relPath 集合（判重与按钮"已下载"态）。
+    @Published private(set) var downloadedRelPaths: Set<String> = []
 
     // MARK: 浏览状态
     @Published var query = ""
@@ -209,6 +217,102 @@ final class CatalogLibraryStore: ObservableObject {
         lastSyncDate = Date()
         persist()
         AppLogger.info("catalog: 本地导入 ok entries=\(parsed.count)")
+    }
+
+    // MARK: - 下载入库（小蓝网盘 WebDAV）
+
+    /// 从书库现状同步已下载条目 relPath，供按钮"已下载"态与判重。
+    func syncDownloaded(from store: BookStore) {
+        downloadedRelPaths = Set(store.readingBooks.compactMap { $0.catalogSource?.relPath })
+    }
+
+    /// 该 relPath 是否已在本设备由本渠道下载入库。
+    func isDownloaded(relPath: String) -> Bool {
+        downloadedRelPaths.contains(relPath)
+    }
+
+    /// 下载并导入一本小蓝网盘条目；已存在副本则跳过重复入库。
+    func download(entry: CatalogEntry, store: BookStore) async {
+        loadError = nil
+        if store.readingBooks.first(where: { $0.catalogSource?.relPath == entry.relPath }) != nil {
+            downloadedRelPaths.insert(entry.relPath)
+            AppLogger.info("catalog: 已存在副本，跳过重复导入 title=\(entry.title)")
+            return
+        }
+        guard isConfigured else {
+            loadError = CatalogSyncError.notConfigured.errorDescription
+            return
+        }
+        let ext = (entry.displayFileName as NSString).pathExtension.lowercased()
+        guard BookFileFormat.localImportExtensions.contains(ext) else {
+            loadError = CatalogSyncError.unsupportedFormat.errorDescription
+            return
+        }
+
+        downloadingRelPaths.insert(entry.relPath)
+        defer { downloadingRelPaths.remove(entry.relPath) }
+
+        var tmpURL: URL?
+        do {
+            let data = try await fetchBookData(path: entry.relPath)
+            let tmp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("catalog-\(UUID().uuidString).\(ext)")
+            try data.write(to: tmp, options: .atomic)
+            tmpURL = tmp
+
+            let book = try await LocalBookImportService.importBook(
+                at: tmp, store: store, title: entry.title, author: entry.author)
+            var tagged = book
+            tagged.catalogSource = CatalogBookSource(
+                relPath: entry.relPath, drive: entry.drive, downloadedAt: Date())
+            store.saveReadingBook(tagged)
+            downloadedRelPaths.insert(entry.relPath)
+            AppLogger.info("catalog: 下载入库 ok title=\(entry.title) relPath=\(entry.relPath)")
+        } catch {
+            AppLogger.error("catalog: 下载入库失败", error: error)
+            loadError = error.localizedDescription
+        }
+        if let tmpURL { try? FileManager.default.removeItem(at: tmpURL) }
+    }
+
+    /// 独立 WebDAV GET 书籍文件：Basic 认证，路径做 percent-encode，按状态码映射错误。
+    nonisolated private func fetchBookData(path: String) async throws -> Data {
+        let (server, user, pass) = await MainActor.run { (self.serverUrl, self.username, self.password) }
+        let cleanBase = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = cleanBase.hasSuffix("/") ? String(cleanBase.dropLast()) : cleanBase
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
+        guard !base.isEmpty, let url = URL(string: base + "/" + encoded) else {
+            throw CatalogSyncError.invalidURL
+        }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = "GET"
+        if !user.isEmpty || !pass.isEmpty {
+            let raw = "\(user):\(pass)"
+            request.setValue("Basic " + Data(raw.utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+        }
+        do {
+            let (data, response) = try await Self.session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw CatalogSyncError.connectionFailed(0)
+            }
+            switch http.statusCode {
+            case 401:
+                AppLogger.info("catalog: GET book \(path) → 401 认证失败")
+                throw CatalogSyncError.authenticationFailed
+            case 404, 410:
+                AppLogger.info("catalog: GET book \(path) → \(http.statusCode) 不存在")
+                throw CatalogSyncError.notFound
+            case 200...299: return data
+            default:
+                AppLogger.info("catalog: GET book \(path) → \(http.statusCode) 未预期状态码")
+                throw CatalogSyncError.connectionFailed(http.statusCode)
+            }
+        } catch let error as CatalogSyncError {
+            throw error
+        } catch {
+            AppLogger.error("catalog: GET book \(path) failed", error: error)
+            throw CatalogSyncError.connectionFailed(-1)
+        }
     }
 
     // MARK: - 派生列表（筛选 / 搜索 / 排序，后台计算）

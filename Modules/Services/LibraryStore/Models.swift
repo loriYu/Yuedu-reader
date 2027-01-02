@@ -159,6 +159,16 @@ struct Bookmark: Identifiable, Codable, Equatable {
     }
 }
 
+/// 书库索引（小蓝网盘 WebDAV）下载到本地的来源标记。Optional and encoded only when
+/// present，理由同 `audioPlayMode`：旧记录缺省为 nil，不参与 iCloud 哈希扰动。
+struct CatalogBookSource: Codable, Hashable, Sendable {
+    /// 网盘内相对路径，作为本设备判重键。
+    var relPath: String
+    /// 盘标识：本批仅小蓝 `webdav`；缤纷云 S3 暂不接入。
+    var drive: String
+    var downloadedAt: Date
+}
+
 extension Array where Element == Bookmark {
     /// Those whose place indexes the text this device reads the book from
     /// (`ConvertedTextVersions`): all of them, unless the book is converted.
@@ -421,6 +431,10 @@ struct ReadingBook: Identifiable, Codable {
     /// reason `audioPlayMode` gives.
     var module: ModuleBookReference?
 
+    /// 由书库索引（小蓝网盘）下载入库的副本来源；nil 表示不是从该渠道下载。
+    /// Optional and encoded only when present.
+    var catalogSource: CatalogBookSource?
+
     /// Set on another version of a shelf book's work, kept off the shelf (換源 between versions,
     /// maintainer 2026-10-26): the shelf book it belongs to. 換源 lists it and can switch back to
     /// it; nothing else lists it, and it is never asked about with 「加入書架？」. Optional and
@@ -536,6 +550,7 @@ struct ReadingBook: Identifiable, Codable {
         customChapters = try c.decodeIfPresent([CustomChapterEntry].self, forKey: .customChapters)
         hiddenChapterIndexes = try c.decodeIfPresent([Int].self, forKey: .hiddenChapterIndexes)
         module = try c.decodeIfPresent(ModuleBookReference.self, forKey: .module)
+        catalogSource = try c.decodeIfPresent(CatalogBookSource.self, forKey: .catalogSource)
         versionOf = try c.decodeIfPresent(UUID.self, forKey: .versionOf)
         pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)
     }
@@ -562,6 +577,7 @@ struct ReadingBook: Identifiable, Codable {
         case module
         case versionOf
         case pinnedAt
+        case catalogSource
     }
 
     /// Read only: where builds before `BookChapterStore` kept the table of contents.

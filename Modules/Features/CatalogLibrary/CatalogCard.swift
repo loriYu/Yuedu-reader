@@ -5,6 +5,8 @@ struct CatalogCard: View {
     let entry: CatalogEntry
     let expanded: Bool
     let copied: Bool
+    var isDownloading = false
+    var isDownloaded = false
     let onToggle: () -> Void
     let onCopy: () -> Void
     let onDownload: () -> Void
@@ -26,13 +28,21 @@ struct CatalogCard: View {
                 }
                 Spacer(minLength: DSSpacing.sm)
                 Button(action: onDownload) {
-                    Text("下载")
-                        .font(DSFont.footnote)
-                        .padding(.horizontal, DSSpacing.sm)
-                        .padding(.vertical, DSSpacing.xs)
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(DSColor.separator, lineWidth: 1))
+                    if isDownloading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .padding(.horizontal, DSSpacing.sm)
+                            .padding(.vertical, DSSpacing.xs)
+                    } else {
+                        Text(isDownloaded ? "已下载" : "下载")
+                            .font(DSFont.footnote)
+                            .padding(.horizontal, DSSpacing.sm)
+                            .padding(.vertical, DSSpacing.xs)
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(DSColor.separator, lineWidth: 1))
+                    }
                 }
                 .buttonStyle(.plain)
+                .disabled(isDownloading || isDownloaded)
                 .foregroundStyle(DSColor.textSecondary)
             }
 

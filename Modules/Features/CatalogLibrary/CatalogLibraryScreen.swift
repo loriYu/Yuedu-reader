@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// 搜索 / 筛选 / 排序 / 分页在本地完成；右上角刷新从 WebDAV 拉最新版覆盖缓存。
 struct CatalogLibraryScreen: View {
     @StateObject private var store = CatalogLibraryStore.shared
+    @EnvironmentObject private var bookStore: BookStore
 
     @State private var expanded: Set<String> = []
     @State private var showPathAlert = false
@@ -12,6 +13,7 @@ struct CatalogLibraryScreen: View {
     @State private var showFileImporter = false
     @State private var copiedID: String?
     @State private var showLoginSheet = false
+    @State private var showDownloads = false
     @State private var loginUrlDraft = ""
     @State private var loginUserDraft = ""
     @State private var loginPasswordDraft = ""
@@ -68,6 +70,11 @@ struct CatalogLibraryScreen: View {
                     } label: {
                         Label("导入本地 HTML", systemImage: "doc")
                     }
+                    Button {
+                        showDownloads = true
+                    } label: {
+                        Label("我的下载", systemImage: "tray.and.arrow.down")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -95,10 +102,15 @@ struct CatalogLibraryScreen: View {
         .sheet(isPresented: $showLoginSheet) {
             loginSheet
         }
+        .sheet(isPresented: $showDownloads) {
+            CatalogDownloadsSheet(catalogStore: store)
+                .environmentObject(bookStore)
+        }
         .onChange(of: store.query) { _, _ in store.recompute() }
         .onChange(of: store.filterStatus) { _, _ in store.recompute() }
         .onChange(of: store.sortKey) { _, _ in store.recompute() }
         .onChange(of: store.sortAscending) { _, _ in store.recompute() }
+        .onAppear { store.syncDownloaded(from: bookStore) }
     }
 
     // MARK: - 头部统计
@@ -209,6 +221,8 @@ struct CatalogLibraryScreen: View {
                     entry: entry,
                     expanded: expanded.contains(entry.id),
                     copied: copiedID == entry.id,
+                    isDownloading: store.downloadingRelPaths.contains(entry.relPath),
+                    isDownloaded: store.isDownloaded(relPath: entry.relPath),
                     onToggle: { toggle(entry.id) },
                     onCopy: { copyPath(entry) },
                     onDownload: { download(entry) }
@@ -241,9 +255,11 @@ struct CatalogLibraryScreen: View {
     }
 
     private func download(_ entry: CatalogEntry) {
-        // 下载导入链路（小蓝 WebDAV 取 txt / 缤纷云 S3 取书）并入现有离线管线，下一步接入。
-        AppLogger.info("catalog: 下载点击占位 title=\(entry.title) drive=\(entry.drive)")
-        store.reportError("下载导入正在接入，暂未完成：《\(entry.title)》")
+        if entry.drive == "s3" {
+            store.reportError("缤纷云 S3 暂未接入，本批仅支持小蓝网盘下载：《\(entry.title)》")
+            return
+        }
+        Task { await store.download(entry: entry, store: bookStore) }
     }
 
     // MARK: - 空态 / 错误
